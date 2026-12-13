@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from "react";
-import { getAutoTzOffset, OFFLINE_CITIES } from "../data/cities";
+import React, { useState } from "react";
 import { importJhdFile } from "../services/api";
 import type { AyanamshaType, BirthData } from "../types/jyotish";
+import { LocationPicker } from "./LocationPicker";
 
 interface Props {
   initial: BirthData;
@@ -19,19 +19,7 @@ export const BirthDataModal: React.FC<Props> = ({
   onDeleteSaved,
 }) => {
   const [form, setForm] = useState<BirthData>(initial);
-  const [cityQuery, setCityQuery] = useState("");
   const [jhdError, setJhdError] = useState<string | null>(null);
-
-  const cityMatches = useMemo(() => {
-    const q = cityQuery.trim().toLowerCase();
-    if (!q) return OFFLINE_CITIES.slice(0, 12);
-    return OFFLINE_CITIES.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.state.toLowerCase().includes(q) ||
-        c.country.toLowerCase().includes(q)
-    ).slice(0, 25);
-  }, [cityQuery]);
 
   const handleJhdUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -65,7 +53,6 @@ export const BirthDataModal: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Saved Charts Quick Picker */}
           {savedCharts.length > 0 && (
             <div style={{ marginBottom: 14 }}>
               <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-secondary)", marginBottom: 4, textTransform: "uppercase" }}>
@@ -115,7 +102,7 @@ export const BirthDataModal: React.FC<Props> = ({
               <input
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="e.g. India Independence"
+                placeholder="e.g. Aarav Sengupta"
               />
             </div>
             <div className="form-field">
@@ -138,146 +125,63 @@ export const BirthDataModal: React.FC<Props> = ({
           <div className="form-grid" style={{ marginBottom: 12 }}>
             <div className="form-field">
               <label>Year</label>
-              <input
-                type="number"
-                value={form.year}
-                onChange={(e) => setForm({ ...form, year: Number(e.target.value) })}
-              />
+              <input type="number" value={form.year} onChange={(e) => setForm({ ...form, year: Number(e.target.value) })} />
             </div>
             <div className="form-field">
               <label>Month (1–12)</label>
-              <input
-                type="number"
-                min={1}
-                max={12}
-                value={form.month}
-                onChange={(e) => setForm({ ...form, month: Number(e.target.value) })}
-              />
+              <input type="number" min={1} max={12} value={form.month} onChange={(e) => setForm({ ...form, month: Number(e.target.value) })} />
             </div>
             <div className="form-field">
               <label>Day (1–31)</label>
-              <input
-                type="number"
-                min={1}
-                max={31}
-                value={form.day}
-                onChange={(e) => setForm({ ...form, day: Number(e.target.value) })}
-              />
+              <input type="number" min={1} max={31} value={form.day} onChange={(e) => setForm({ ...form, day: Number(e.target.value) })} />
             </div>
             <div className="form-field">
               <label>Hour (0–23)</label>
-              <input
-                type="number"
-                min={0}
-                max={23}
-                value={form.hour}
-                onChange={(e) => setForm({ ...form, hour: Number(e.target.value) })}
-              />
+              <input type="number" min={0} max={23} value={form.hour} onChange={(e) => setForm({ ...form, hour: Number(e.target.value) })} />
             </div>
             <div className="form-field">
               <label>Minute (0–59)</label>
-              <input
-                type="number"
-                min={0}
-                max={59}
-                value={form.minute}
-                onChange={(e) => setForm({ ...form, minute: Number(e.target.value) })}
-              />
+              <input type="number" min={0} max={59} value={form.minute} onChange={(e) => setForm({ ...form, minute: Number(e.target.value) })} />
             </div>
             <div className="form-field">
               <label>Second (0–59)</label>
-              <input
-                type="number"
-                min={0}
-                max={59}
-                value={form.second}
-                onChange={(e) => setForm({ ...form, second: Number(e.target.value) })}
-              />
+              <input type="number" min={0} max={59} value={form.second} onChange={(e) => setForm({ ...form, second: Number(e.target.value) })} />
             </div>
           </div>
 
-          {/* Offline City Atlas */}
+          {/* 30,000+ Global Atlas + Manual Latitude / Longitude / Altitude / TZ */}
           <div style={{ marginBottom: 12 }}>
-            <div className="form-field">
-              <label>Offline City Atlas Search ({OFFLINE_CITIES.length} cities)</label>
-              <input
-                value={cityQuery}
-                onChange={(e) => setCityQuery(e.target.value)}
-                placeholder="Type city, state, or country (e.g. Varanasi, Mumbai, Kolkata, London)..."
-              />
-            </div>
-            <div className="city-dropdown">
-              {cityMatches.map((c) => (
-                <div
-                  key={`${c.name}-${c.state}`}
-                  className="city-option"
-                  onClick={() =>
-                    setForm({
-                      ...form,
-                      place: `${c.name}, ${c.country}`,
-                      latitude: c.lat,
-                      longitude: c.lon,
-                      tz_offset: getAutoTzOffset(c.iana, c.tz, form.year, form.month, form.day),
-                    })
-                  }
-                >
-                  <span>
-                    <strong>{c.name}</strong>, {c.state}, {c.country}
-                  </span>
-                  <span className="mono" style={{ color: "var(--text-muted)" }}>
-                    {c.lat.toFixed(2)}°, {c.lon.toFixed(2)}° (UTC{c.tz >= 0 ? "+" : ""}
-                    {c.tz})
-                  </span>
-                </div>
-              ))}
-            </div>
+            <LocationPicker
+              place={form.place}
+              latitude={form.latitude}
+              longitude={form.longitude}
+              altitude={form.altitude ?? 0}
+              tzOffset={form.tz_offset}
+              year={form.year}
+              month={form.month}
+              day={form.day}
+              onChange={(loc) =>
+                setForm({
+                  ...form,
+                  place: loc.place,
+                  latitude: loc.latitude,
+                  longitude: loc.longitude,
+                  altitude: loc.altitude,
+                  tz_offset: loc.tzOffset,
+                })
+              }
+            />
           </div>
 
-          <div className="form-grid">
-            <div className="form-field">
-              <label>Place Label</label>
-              <input
-                value={form.place}
-                onChange={(e) => setForm({ ...form, place: e.target.value })}
-              />
-            </div>
-            <div className="form-field">
-              <label>Latitude (+N / -S)</label>
-              <input
-                type="number"
-                step="0.0001"
-                value={form.latitude}
-                onChange={(e) => setForm({ ...form, latitude: Number(e.target.value) })}
-              />
-            </div>
-            <div className="form-field">
-              <label>Longitude (+E / -W)</label>
-              <input
-                type="number"
-                step="0.0001"
-                value={form.longitude}
-                onChange={(e) => setForm({ ...form, longitude: Number(e.target.value) })}
-              />
-            </div>
-            <div className="form-field">
-              <label>Timezone (UTC hrs)</label>
-              <input
-                type="number"
-                step="0.25"
-                value={form.tz_offset}
-                onChange={(e) => setForm({ ...form, tz_offset: Number(e.target.value) })}
-              />
-            </div>
-            <div className="form-field">
-              <label>Rahu / Ketu Nodes</label>
-              <select
-                value={form.node_type}
-                onChange={(e) => setForm({ ...form, node_type: e.target.value as "Mean" | "True" })}
-              >
-                <option value="Mean">Mean Nodes (Parashara / JHora default)</option>
-                <option value="True">True (Osculating) Nodes</option>
-              </select>
-            </div>
+          <div className="form-field">
+            <label>Rahu / Ketu Nodes</label>
+            <select
+              value={form.node_type}
+              onChange={(e) => setForm({ ...form, node_type: e.target.value as "Mean" | "True" })}
+            >
+              <option value="Mean">Mean Nodes (Parashara / JHora default)</option>
+              <option value="True">True (Osculating) Nodes</option>
+            </select>
           </div>
         </div>
 

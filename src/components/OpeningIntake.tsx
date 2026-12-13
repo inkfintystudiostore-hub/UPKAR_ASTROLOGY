@@ -1,18 +1,17 @@
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import {
   ArrowRight,
   Award,
   BookOpen,
-  MapPin,
   Moon,
   Sparkles,
   Sun,
   Target,
   Upload,
 } from "lucide-react";
-import { getAutoTzOffset, OFFLINE_CITIES } from "../data/cities";
 import { importJhdFile } from "../services/api";
 import type { AyanamshaType, BirthData } from "../types/jyotish";
+import { LocationPicker } from "./LocationPicker";
 
 interface Props {
   initial: BirthData;
@@ -41,36 +40,23 @@ export const OpeningIntake: React.FC<Props> = ({
   const [place, setPlace] = useState(initial.place);
   const [latitude, setLatitude] = useState(initial.latitude);
   const [longitude, setLongitude] = useState(initial.longitude);
+  const [altitude, setAltitude] = useState(initial.altitude ?? 97);
   const [tzOffset, setTzOffset] = useState(initial.tz_offset);
   const [ayanamsha, setAyanamsha] = useState<AyanamshaType>(initial.ayanamsha);
   const [nodeType, setNodeType] = useState<"Mean" | "True">(initial.node_type);
   const [saveToLib, setSaveToLib] = useState(true);
-  const [showCoords, setShowCoords] = useState(false);
-
-  const [cityQuery, setCityQuery] = useState("");
-  const [showCityList, setShowCityList] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const cityMatches = useMemo(() => {
-    const q = cityQuery.trim().toLowerCase();
-    if (!q) return OFFLINE_CITIES.slice(0, 10);
-    return OFFLINE_CITIES.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.state.toLowerCase().includes(q) ||
-        c.country.toLowerCase().includes(q)
-    ).slice(0, 15);
-  }, [cityQuery]);
+  const [yNum, mNum, dNum] = dateStr.split("-").map(Number);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const [y, m, d] = dateStr.split("-").map(Number);
     const tParts = timeStr.split(":").map(Number);
     const hh = tParts[0] || 0;
     const mm = tParts[1] || 0;
     const ss = tParts[2] || 0;
 
-    if (!y || !m || !d) {
+    if (!yNum || !mNum || !dNum) {
       setErr("Please enter a valid date of birth.");
       return;
     }
@@ -78,17 +64,17 @@ export const OpeningIntake: React.FC<Props> = ({
     onSubmit(
       {
         name: name.trim() || "Native Chart",
-        year: y,
-        month: m,
-        day: d,
+        year: yNum,
+        month: mNum,
+        day: dNum,
         hour: hh,
         minute: mm,
         second: ss,
         tz_offset: tzOffset,
         latitude,
         longitude,
-        altitude: 0,
-        place: place.trim() || `${latitude.toFixed(2)}N, ${longitude.toFixed(2)}E`,
+        altitude,
+        place: place.trim() || `${latitude.toFixed(4)}N, ${longitude.toFixed(4)}E`,
         ayanamsha,
         node_type: nodeType,
       },
@@ -144,8 +130,8 @@ export const OpeningIntake: React.FC<Props> = ({
             Clarity for the <span className="serif-italic">turning points</span> of your life.
           </h1>
           <p className="intake-lede">
-            Enter birth details below to generate the complete Vedic Kundli, Hourly/Daily/Monthly
-            predictions, 100-Year Life Chart, D1–D60 Vargas, Dashas, KP &amp; Ashtakavarga.
+            Enter birth details below — search 30,000+ global locations or enter exact Latitude,
+            Longitude &amp; Altitude manually for arcsecond-accurate predictions.
           </p>
 
           {err && (
@@ -164,7 +150,7 @@ export const OpeningIntake: React.FC<Props> = ({
           )}
 
           <form onSubmit={handleSubmit}>
-            <div className="intake-form-grid" style={{ marginBottom: 14 }}>
+            <div className="intake-form-grid" style={{ marginBottom: 12 }}>
               <div className="form-field" style={{ gridColumn: "span 2" }}>
                 <label>Person&apos;s Full Name</label>
                 <input
@@ -196,115 +182,30 @@ export const OpeningIntake: React.FC<Props> = ({
                   required
                 />
               </div>
+            </div>
 
-              <div className="form-field" style={{ gridColumn: "span 2", position: "relative" }}>
-                <label style={{ display: "flex", justifyContent: "space-between" }}>
-                  <span>Place of Birth (Offline City Atlas · Auto-DST)</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowCoords(!showCoords)}
-                    style={{
-                      border: "none",
-                      background: "transparent",
-                      color: "var(--accent)",
-                      fontSize: 11,
-                      cursor: "pointer",
-                      fontWeight: 600,
-                    }}
-                  >
-                    {showCoords ? "Hide Lat/Lon" : "Edit Lat/Lon/TZ"}
-                  </button>
-                </label>
-                <div style={{ position: "relative" }}>
-                  <input
-                    value={showCityList ? cityQuery : place}
-                    onFocus={() => {
-                      setCityQuery("");
-                      setShowCityList(true);
-                    }}
-                    onChange={(e) => {
-                      setCityQuery(e.target.value);
-                      setPlace(e.target.value);
-                      setShowCityList(true);
-                    }}
-                    placeholder="Search city (e.g. Asansol, Kolkata, New Delhi, Mumbai, London)..."
-                    style={{ width: "100%" }}
-                  />
-                </div>
-                {showCityList && (
-                  <div className="city-dropdown">
-                    {cityMatches.map((c) => (
-                      <div
-                        key={`${c.name}-${c.state}`}
-                        className="city-option"
-                        onClick={() => {
-                          const [y, m, d] = dateStr.split("-").map(Number);
-                          const autoTz = getAutoTzOffset(c.iana, c.tz, y || 2000, m || 1, d || 1);
-                          setPlace(`${c.name}, ${c.country}`);
-                          setLatitude(c.lat);
-                          setLongitude(c.lon);
-                          setTzOffset(autoTz);
-                          setShowCityList(false);
-                        }}
-                      >
-                        <span>
-                          <MapPin size={11} style={{ marginRight: 4, verticalAlign: "middle" }} />
-                          <strong>{c.name}</strong>, {c.state}, {c.country}
-                        </span>
-                        <span className="mono" style={{ color: "var(--text-muted)" }}>
-                          {c.lat.toFixed(2)}°, {c.lon.toFixed(2)}° (UTC{c.tz >= 0 ? "+" : ""}
-                          {c.tz})
-                        </span>
-                      </div>
-                    ))}
-                    <div
-                      style={{
-                        padding: "5px 10px",
-                        textAlign: "right",
-                        fontSize: 11,
-                        color: "var(--accent)",
-                        cursor: "pointer",
-                      }}
-                      onClick={() => setShowCityList(false)}
-                    >
-                      Close list
-                    </div>
-                  </div>
-                )}
-              </div>
+            {/* Advanced 30,000+ Global Atlas + Manual Lat / Lon / Altitude / TZ */}
+            <div style={{ marginBottom: 12 }}>
+              <LocationPicker
+                place={place}
+                latitude={latitude}
+                longitude={longitude}
+                altitude={altitude}
+                tzOffset={tzOffset}
+                year={yNum || 2000}
+                month={mNum || 1}
+                day={dNum || 1}
+                onChange={(loc) => {
+                  setPlace(loc.place);
+                  setLatitude(loc.latitude);
+                  setLongitude(loc.longitude);
+                  setAltitude(loc.altitude);
+                  setTzOffset(loc.tzOffset);
+                }}
+              />
+            </div>
 
-              {showCoords && (
-                <>
-                  <div className="form-field">
-                    <label>Latitude (+N / -S)</label>
-                    <input
-                      type="number"
-                      step="0.0001"
-                      value={latitude}
-                      onChange={(e) => setLatitude(Number(e.target.value))}
-                    />
-                  </div>
-                  <div className="form-field">
-                    <label>Longitude (+E / -W)</label>
-                    <input
-                      type="number"
-                      step="0.0001"
-                      value={longitude}
-                      onChange={(e) => setLongitude(Number(e.target.value))}
-                    />
-                  </div>
-                  <div className="form-field">
-                    <label>Timezone (UTC hrs)</label>
-                    <input
-                      type="number"
-                      step="0.25"
-                      value={tzOffset}
-                      onChange={(e) => setTzOffset(Number(e.target.value))}
-                    />
-                  </div>
-                </>
-              )}
-
+            <div className="intake-form-grid" style={{ marginBottom: 12 }}>
               <div className="form-field">
                 <label>Ayanamsha</label>
                 <select
@@ -337,7 +238,7 @@ export const OpeningIntake: React.FC<Props> = ({
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                marginBottom: 14,
+                marginBottom: 12,
                 fontSize: 12.5,
                 color: "var(--text-secondary)",
               }}
@@ -350,10 +251,6 @@ export const OpeningIntake: React.FC<Props> = ({
                 />
                 Save person to local chart library
               </label>
-              <span className="mono" style={{ color: "var(--text-muted)" }}>
-                {latitude.toFixed(2)}°N, {longitude.toFixed(2)}°E · UTC{tzOffset >= 0 ? "+" : ""}
-                {tzOffset}
-              </span>
             </div>
 
             <button type="submit" className="intake-cta">
@@ -363,7 +260,7 @@ export const OpeningIntake: React.FC<Props> = ({
 
           {/* Saved Charts Quick Open */}
           {savedCharts.length > 0 && (
-            <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--border)" }}>
+            <div style={{ marginTop: 16, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
               <div
                 style={{
                   fontSize: 11,
@@ -429,8 +326,8 @@ export const OpeningIntake: React.FC<Props> = ({
               <div className="stat-lbl">Kundali Readings</div>
             </div>
             <div className="stat-box">
-              <div className="stat-num">100 Yr</div>
-              <div className="stat-lbl">Life Forecast</div>
+              <div className="stat-num">30K+</div>
+              <div className="stat-lbl">Global Atlas</div>
             </div>
           </div>
         </aside>
