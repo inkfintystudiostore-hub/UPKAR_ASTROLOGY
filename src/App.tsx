@@ -506,7 +506,7 @@ export const App: React.FC = () => {
           chartData && (
             <>
               {activeTab === "today" && (
-                <TodayBriefTab data={chartData} onNavigate={(t) => setActiveTab(t)} />
+                <TodayBriefTab data={chartData} lang={lang} onNavigate={(tKey) => setActiveTab(tKey)} />
               )}
               {activeTab === "predictions" && (
                 <PredictionsTab
@@ -535,23 +535,23 @@ export const App: React.FC = () => {
       <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
         <button className={activeTab === "today" ? "active" : ""} onClick={() => setActiveTab("today")}>
           <Home size={18} />
-          <span>Today</span>
+          <span>{t.today}</span>
         </button>
         <button className={activeTab === "predictions" ? "active" : ""} onClick={() => setActiveTab("predictions")}>
           <TrendingUp size={18} />
-          <span>100-Yr</span>
+          <span>{t.life100}</span>
         </button>
         <button className={activeTab === "character" ? "active" : ""} onClick={() => setActiveTab("character")}>
           <User size={18} />
-          <span>Reports</span>
+          <span>{t.reports}</span>
         </button>
         <button className={activeTab === "basics" ? "active" : ""} onClick={() => setActiveTab("basics")}>
           <Compass size={18} />
-          <span>Kundli</span>
+          <span>{t.kundli}</span>
         </button>
         <button className={activeTab === "matching" ? "active" : ""} onClick={() => setActiveTab("matching")}>
           <Heart size={18} />
-          <span>Match</span>
+          <span>{t.matching}</span>
         </button>
       </nav>
 

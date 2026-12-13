@@ -16,10 +16,12 @@ import { calculatePredictions } from "../../services/api";
 import type { ChartCalculationResponse, PredictionResponse } from "../../types/jyotish";
 import { buildConsultationWhatsAppUrl } from "../../utils/whatsapp";
 import { downloadCosmicShareCard } from "../../utils/shareCard";
+import { localizeRashi, UI_STRINGS, type AppLang } from "../../utils/i18n";
 import { GlossaryTerm } from "../GlossaryTerm";
 
 interface Props {
   data: ChartCalculationResponse;
+  lang?: AppLang;
   onNavigate: (tab: "predictions" | "character" | "basics" | "matching") => void;
 }
 
@@ -30,7 +32,8 @@ function scoreColor(score: number): string {
   return "var(--danger)";
 }
 
-export const TodayBriefTab: React.FC<Props> = ({ data, onNavigate }) => {
+export const TodayBriefTab: React.FC<Props> = ({ data, lang = "en", onNavigate }) => {
+  const t = UI_STRINGS[lang];
   const [pred, setPred] = useState<PredictionResponse | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -100,7 +103,7 @@ export const TodayBriefTab: React.FC<Props> = ({ data, onNavigate }) => {
                 marginBottom: 4,
               }}
             >
-              Today&apos;s Cosmic Brief · {b.name}
+              {t.todayBrief} · {b.name}
             </div>
             <h2
               style={{
@@ -117,12 +120,12 @@ export const TodayBriefTab: React.FC<Props> = ({ data, onNavigate }) => {
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               <span className="badge badge-accent">
-                <GlossaryTerm term="Lagna">Lagna</GlossaryTerm>: {data.lagna.rashi_name} ({data.lagna.dms})
+                <GlossaryTerm term="Lagna">Lagna</GlossaryTerm>: {localizeRashi(data.lagna.rashi, lang)} ({data.lagna.dms})
               </span>
               <span className="badge badge-own">
-                Moon: {moon.rashi_name} · {moon.nakshatra_name} P{moon.pada}
+                Moon: {localizeRashi(moon.rashi, lang)} · {moon.nakshatra_name} P{moon.pada}
               </span>
-              <span className="badge badge-neutral">Sun: {sun.rashi_name}</span>
+              <span className="badge badge-neutral">Sun: {localizeRashi(sun.rashi, lang)}</span>
               <span className="badge badge-neutral">
                 <GlossaryTerm term="Mahadasha">Dasha</GlossaryTerm>: {chain.mahadasha} / {chain.antardasha} / {chain.pratyantardasha}
               </span>
@@ -139,7 +142,7 @@ export const TodayBriefTab: React.FC<Props> = ({ data, onNavigate }) => {
             }}
           >
             <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: "var(--text-muted)" }}>
-              Today&apos;s Energy Score
+              {t.todayScore}
             </div>
             {loading || !todayDaily ? (
               <div style={{ fontSize: 13, color: "var(--text-muted)", padding: "14px 0" }}>
@@ -175,7 +178,7 @@ export const TodayBriefTab: React.FC<Props> = ({ data, onNavigate }) => {
         <div className="card">
           <div className="card-header">
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <Clock size={14} /> Best Windows Today
+              <Clock size={14} /> {t.bestWindows}
             </span>
           </div>
           <div className="card-body" style={{ fontSize: 12.5 }}>
@@ -219,7 +222,7 @@ export const TodayBriefTab: React.FC<Props> = ({ data, onNavigate }) => {
         <div className="card">
           <div className="card-header">
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <ShieldAlert size={14} /> Caution &amp; Protection
+              <ShieldAlert size={14} /> {t.cautionProtect}
             </span>
           </div>
           <div className="card-body" style={{ fontSize: 12.5, display: "flex", flexDirection: "column", gap: 8 }}>
@@ -258,7 +261,7 @@ export const TodayBriefTab: React.FC<Props> = ({ data, onNavigate }) => {
         <div className="card">
           <div className="card-header">
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <Calendar size={14} /> Current Life Chapter ({nowYear})
+              <Calendar size={14} /> {t.currentChapter} ({nowYear})
             </span>
           </div>
           <div className="card-body" style={{ fontSize: 12.5 }}>
@@ -345,7 +348,7 @@ export const TodayBriefTab: React.FC<Props> = ({ data, onNavigate }) => {
                 className="btn btn-primary"
                 style={{ display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none" }}
               >
-                <MessageCircle size={14} /> Book Consultation on WhatsApp
+                <MessageCircle size={14} /> {t.bookWhatsApp}
               </a>
               <button
                 className="btn"
@@ -353,7 +356,7 @@ export const TodayBriefTab: React.FC<Props> = ({ data, onNavigate }) => {
                 style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
                 title="Download branded Cosmic Snapshot PNG for WhatsApp / Instagram"
               >
-                <Share2 size={14} /> Share Cosmic Card (PNG)
+                <Share2 size={14} /> {t.shareCard}
               </button>
             </div>
           </div>

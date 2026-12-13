@@ -3,6 +3,7 @@ import { CalendarPlus } from "lucide-react";
 import { calculatePredictions } from "../../services/api";
 import { downloadPredictionsIcs } from "../../utils/calendarExport";
 import { MuhurtaFinder } from "../MuhurtaFinder";
+import { SadeSatiTimeline } from "../SadeSatiTimeline";
 import type {
   BirthData,
   CalendarDayScore,
@@ -658,7 +659,16 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
 
       {/* 1B. EXACT TURNING POINTS & DOUBLE TRANSIT TIMELINE */}
       {sub === "turning" && data && (
-        <div className="grid-2">
+        <div>
+          <SadeSatiTimeline
+            years={data.hundred_year}
+            currentAge={currentAge}
+            onSelectAge={(a) => {
+              setSelectedAge(a);
+              setSub("100yr");
+            }}
+          />
+          <div className="grid-2">
           <div className="card">
             <div className="card-header">
               <span>Exact Upcoming Turning Points (Next 15 Years)</span>
@@ -726,6 +736,7 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
                 </tbody>
               </table>
             </div>
+          </div>
           </div>
         </div>
       )}
