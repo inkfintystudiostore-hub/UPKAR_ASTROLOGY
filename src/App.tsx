@@ -1,0 +1,453 @@
+import React, { useEffect, useState } from "react";
+import {
+  ArrowLeft,
+  Clock,
+  Compass,
+  Download,
+  Edit3,
+  FileText,
+  Grid,
+  Heart,
+  Layers,
+  Moon,
+  Sparkles,
+  Star,
+  Sun,
+  Target,
+  Timer,
+  TrendingUp,
+  Upload,
+  User,
+} from "lucide-react";
+import {
+  calculateChart,
+  deleteDiskChart,
+  exportJhdFile,
+  importJhdFile,
+  listDiskCharts,
+  saveDiskChart,
+} from "./services/api";
+import type { BirthData, ChartCalculationResponse, ChartStyle } from "./types/jyotish";
+import { OpeningIntake } from "./components/OpeningIntake";
+import { BirthDataModal } from "./components/BirthDataModal";
+import { PrintReportModal } from "./components/PrintReportModal";
+import { BasicsTab } from "./components/tabs/BasicsTab";
+import { VargasTab } from "./components/tabs/VargasTab";
+import { DashasTab } from "./components/tabs/DashasTab";
+import { StrengthsTab } from "./components/tabs/StrengthsTab";
+import { TransitsTab } from "./components/tabs/TransitsTab";
+import { KpTab } from "./components/tabs/KpTab";
+import { JaiminiTab } from "./components/tabs/JaiminiTab";
+import { MatchingTab } from "./components/tabs/MatchingTab";
+import { PredictionsTab } from "./components/tabs/PredictionsTab";
+import { CharacterTab } from "./components/tabs/CharacterTab";
+
+const DEFAULT_BIRTH: BirthData = {
+  name: "India Independence",
+  year: 1995,
+  month: 5,
+  day: 14,
+  hour: 10,
+  minute: 30,
+  second: 0,
+  tz_offset: 5.5,
+  latitude: 23.6739,
+  longitude: 86.9524,
+  altitude: 97,
+  place: "Asansol, India",
+  ayanamsha: "Lahiri",
+  node_type: "Mean",
+};
+
+type TabKey =
+  | "predictions"
+  | "character"
+  | "basics"
+  | "vargas"
+  | "dashas"
+  | "strengths"
+  | "transits"
+  | "kp"
+  | "jaimini"
+  | "matching";
+
+function shiftBirthSeconds(b: BirthData, deltaSec: number): BirthData {
+  const dt = new Date(Date.UTC(b.year, b.month - 1, b.day, b.hour, b.minute, b.second));
+  dt.setUTCSeconds(dt.getUTCSeconds() + deltaSec);
+  return {
+    ...b,
+    year: dt.getUTCFullYear(),
+    month: dt.getUTCMonth() + 1,
+    day: dt.getUTCDate(),
+    hour: dt.getUTCHours(),
+    minute: dt.getUTCMinutes(),
+    second: dt.getUTCSeconds(),
+  };
+}
+
+export const App: React.FC = () => {
+  const [screen, setScreen] = useState<"intake" | "workspace">("intake");
+  const [birth, setBirth] = useState<BirthData>(DEFAULT_BIRTH);
+  const [savedCharts, setSavedCharts] = useState<BirthData[]>([]);
+  const [chartData, setChartData] = useState<ChartCalculationResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<TabKey>("predictions");
+  const [chartStyle, setChartStyle] = useState<ChartStyle>("north");
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [showBirthModal, setShowBirthModal] = useState(false);
+  const [showPrintModal, setShowPrintModal] = useState(false);
+  const [showRectBar, setShowRectBar] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    listDiskCharts()
+      .then((disk) => {
+        if (disk.length > 0) {
+          setSavedCharts(disk);
+        } else {
+          const raw = localStorage.getItem("upkar_saved_charts");
+          if (raw) setSavedCharts(JSON.parse(raw));
+        }
+      })
+      .catch(() => {
+        try {
+          const raw = localStorage.getItem("upkar_saved_charts");
+          if (raw) setSavedCharts(JSON.parse(raw));
+        } catch {
+          // ignore
+        }
+      });
+  }, []);
+
+  const runCalc = async (b: BirthData) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await calculateChart(b);
+      setChartData(res);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (screen === "workspace") {
+      runCalc(birth);
+    }
+  }, [birth, screen]);
+
+  const handleApplyBirth = async (next: BirthData, saveToLibrary: boolean) => {
+    setBirth(next);
+    if (saveToLibrary) {
+      const updated = [next, ...savedCharts.filter((c) => c.name !== next.name)].slice(0, 50);
+      setSavedCharts(updated);
+      localStorage.setItem("upkar_saved_charts", JSON.stringify(updated));
+      saveDiskChart(next).catch(() => {});
+    }
+    setShowBirthModal(false);
+    setActiveTab("predictions");
+    setScreen("workspace");
+  };
+
+  const handleDeleteSaved = (idx: number) => {
+    const target = savedCharts[idx];
+    const updated = savedCharts.filter((_, i) => i !== idx);
+    setSavedCharts(updated);
+    localStorage.setItem("upkar_saved_charts", JSON.stringify(updated));
+    if (target) deleteDiskChart(target.name).catch(() => {});
+  };
+
+  const handlePrashnaNow = () => {
+    const now = new Date();
+    const tz = -now.getTimezoneOffset() / 60;
+    const prashna: BirthData = {
+      ...birth,
+      name: `Prashna (${now.toISOString().slice(0, 10)})`,
+      year: now.getFullYear(),
+      month: now.getMonth() + 1,
+      day: now.getDate(),
+      hour: now.getHours(),
+      minute: now.getMinutes(),
+      second: now.getSeconds(),
+      tz_offset: tz,
+    };
+    setBirth(prashna);
+    setActiveTab("predictions");
+    setScreen("workspace");
+  };
+
+  const handleExportJhd = async () => {
+    try {
+      const text = await exportJhdFile(birth);
+      const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${birth.name.replace(/[^a-z0-9_-]/gi, "_")}.jhd`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const handleQuickImportJhd = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = await importJhdFile(text, file.name.replace(/\.jhd$/i, ""));
+      setBirth(parsed);
+      setScreen("workspace");
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
+  if (screen === "intake") {
+    return (
+      <OpeningIntake
+        initial={birth}
+        savedCharts={savedCharts}
+        theme={theme}
+        onToggleTheme={() => setTheme(theme === "light" ? "dark" : "light")}
+        onSubmit={handleApplyBirth}
+        onQuickPrashna={handlePrashnaNow}
+      />
+    );
+  }
+
+  const pad2 = (n: number) => String(n).padStart(2, "0");
+
+  return (
+    <div className="app-shell">
+      {/* Heritage Deep-Olive Top Bar */}
+      <header className="topbar">
+        <div className="brand" onClick={() => setScreen("intake")} title="Return to Opening Intake Screen">
+          <img src="/brand/lotus.png" alt="Upkar Astrology" />
+          <span>UPKAR ASTROLOGY</span>
+        </div>
+
+        <div
+          className="chart-summary-pill"
+          onClick={() => setShowBirthModal(true)}
+          title="Click to edit birth details or switch saved charts"
+        >
+          <strong>{birth.name}</strong>
+          <span>·</span>
+          <span className="mono">
+            {birth.year}-{pad2(birth.month)}-{pad2(birth.day)} {pad2(birth.hour)}:{pad2(birth.minute)}:{pad2(birth.second)}
+          </span>
+          <span>·</span>
+          <span>{birth.place}</span>
+        </div>
+
+        <div className="topbar-actions">
+          <button
+            className="btn btn-topbar"
+            onClick={() => setScreen("intake")}
+            title="Enter a new person's details"
+          >
+            <ArrowLeft size={13} /> New Person
+          </button>
+          <button className="btn btn-topbar" onClick={() => setShowBirthModal(true)}>
+            <Edit3 size={13} /> Edit
+          </button>
+          <button
+            className={`btn btn-topbar ${showRectBar ? "btn-active" : ""}`}
+            onClick={() => setShowRectBar(!showRectBar)}
+            title="Toggle Live Birth-Time Rectification Stepper"
+          >
+            <Clock size={13} /> Rectify
+          </button>
+          <button className="btn btn-topbar" onClick={handlePrashnaNow} title="Cast Prashna (Horary) chart for right now">
+            <Target size={13} /> Prashna
+          </button>
+          <button
+            className="btn btn-topbar"
+            onClick={() => setShowPrintModal(true)}
+            disabled={!chartData}
+            title="Preview & Save Janma Kundli PDF Report"
+          >
+            <FileText size={13} /> PDF
+          </button>
+          <label className="btn btn-topbar" style={{ cursor: "pointer" }} title="Import Jagannatha Hora .jhd file">
+            <Upload size={13} /> .jhd
+            <input type="file" accept=".jhd,.txt" onChange={handleQuickImportJhd} style={{ display: "none" }} />
+          </label>
+          <button className="btn btn-topbar" onClick={handleExportJhd} title="Export Jagannatha Hora .jhd file">
+            <Download size={13} />
+          </button>
+          <button
+            className="btn btn-topbar"
+            onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+            title="Toggle Light / Dark theme"
+          >
+            {theme === "light" ? <Moon size={13} /> : <Sun size={13} />}
+          </button>
+        </div>
+      </header>
+
+      {/* Live Birth-Time Rectification Toolbar */}
+      {showRectBar && (
+        <div className="rect-bar">
+          <strong style={{ color: "var(--accent)", marginRight: 4 }}>Rectification:</strong>
+          {[
+            ["-1h", -3600],
+            ["-5m", -300],
+            ["-1m", -60],
+            ["-10s", -10],
+            ["-1s", -1],
+            ["+1s", 1],
+            ["+10s", 10],
+            ["+1m", 60],
+            ["+5m", 300],
+            ["+1h", 3600],
+          ].map(([label, sec]) => (
+            <button
+              key={String(label)}
+              className="btn btn-sm mono"
+              onClick={() => setBirth((b) => shiftBirthSeconds(b, Number(sec)))}
+            >
+              {label}
+            </button>
+          ))}
+          {chartData && (
+            <span style={{ marginLeft: "auto", color: "var(--text-secondary)" }} className="mono">
+              D1: {chartData.lagna.rashi_name.split(" ")[0]} {chartData.lagna.dms} · D9:{" "}
+              {chartData.vargas[8]?.lagna_rashi !== undefined ? `R${chartData.vargas[8].lagna_rashi + 1}` : ""} · D60:{" "}
+              {chartData.vargas[19]?.lagna_rashi !== undefined ? `R${chartData.vargas[19].lagna_rashi + 1}` : ""}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Main Navigation Tabs */}
+      <nav className="nav-tabs">
+        <button className={`nav-tab ${activeTab === "predictions" ? "active" : ""}`} onClick={() => setActiveTab("predictions")}>
+          <TrendingUp size={14} /> Predictions &amp; 100-Yr
+        </button>
+        <button className={`nav-tab ${activeTab === "character" ? "active" : ""}`} onClick={() => setActiveTab("character")}>
+          <User size={14} /> Character Profile
+        </button>
+        <button className={`nav-tab ${activeTab === "basics" ? "active" : ""}`} onClick={() => setActiveTab("basics")}>
+          <Compass size={14} /> Kundli &amp; Panchanga
+        </button>
+        <button className={`nav-tab ${activeTab === "vargas" ? "active" : ""}`} onClick={() => setActiveTab("vargas")}>
+          <Grid size={14} /> Vargas (D1–D60)
+        </button>
+        <button className={`nav-tab ${activeTab === "dashas" ? "active" : ""}`} onClick={() => setActiveTab("dashas")}>
+          <Timer size={14} /> Dashas
+        </button>
+        <button className={`nav-tab ${activeTab === "strengths" ? "active" : ""}`} onClick={() => setActiveTab("strengths")}>
+          <Sparkles size={14} /> Strengths &amp; AV
+        </button>
+        <button className={`nav-tab ${activeTab === "transits" ? "active" : ""}`} onClick={() => setActiveTab("transits")}>
+          <Layers size={14} /> Transits &amp; Tajaka
+        </button>
+        <button className={`nav-tab ${activeTab === "kp" ? "active" : ""}`} onClick={() => setActiveTab("kp")}>
+          <Star size={14} /> KP System
+        </button>
+        <button className={`nav-tab ${activeTab === "jaimini" ? "active" : ""}`} onClick={() => setActiveTab("jaimini")}>
+          <Compass size={14} /> Jaimini &amp; Upagrahas
+        </button>
+        <button className={`nav-tab ${activeTab === "matching" ? "active" : ""}`} onClick={() => setActiveTab("matching")}>
+          <Heart size={14} /> Matching
+        </button>
+
+        <div className="nav-spacer" />
+
+        <div className="style-switcher" title="Switch Vedic Chart Style">
+          <button className={chartStyle === "north" ? "active" : ""} onClick={() => setChartStyle("north")}>
+            North
+          </button>
+          <button className={chartStyle === "south" ? "active" : ""} onClick={() => setChartStyle("south")}>
+            South
+          </button>
+          <button className={chartStyle === "east" ? "active" : ""} onClick={() => setChartStyle("east")}>
+            East
+          </button>
+        </div>
+      </nav>
+
+      {/* Main Workspace */}
+      <main className="main-content">
+        {error && (
+          <div className="card" style={{ marginBottom: 12, borderColor: "var(--danger)" }}>
+            <div className="card-body" style={{ color: "var(--danger)" }}>
+              <strong>Calculation Error:</strong> {error}
+            </div>
+          </div>
+        )}
+
+        {loading && !chartData ? (
+          <div style={{ padding: 48, textAlign: "center", color: "var(--text-muted)" }}>
+            <div style={{ fontFamily: "var(--font-display)", fontSize: 18, color: "var(--accent)", marginBottom: 6 }}>
+              Casting Janma Kundli &amp; 100-Year Predictions...
+            </div>
+            Computing Swiss Ephemeris positions, Vargas, Dashas, KP, Jaimini &amp; Ashtakavarga
+          </div>
+        ) : (
+          chartData && (
+            <>
+              {activeTab === "predictions" && (
+                <PredictionsTab
+                  birth={birth}
+                  onRenamePerson={(newName) => setBirth((prev) => ({ ...prev, name: newName }))}
+                />
+              )}
+              {activeTab === "character" && <CharacterTab data={chartData} />}
+              {activeTab === "basics" && <BasicsTab data={chartData} chartStyle={chartStyle} />}
+              {activeTab === "vargas" && <VargasTab data={chartData} chartStyle={chartStyle} />}
+              {activeTab === "dashas" && <DashasTab data={chartData} />}
+              {activeTab === "strengths" && <StrengthsTab data={chartData} chartStyle={chartStyle} />}
+              {activeTab === "transits" && <TransitsTab birth={birth} chartStyle={chartStyle} />}
+              {activeTab === "kp" && <KpTab data={chartData} />}
+              {activeTab === "jaimini" && <JaiminiTab data={chartData} />}
+              {activeTab === "matching" && (
+                <MatchingTab primaryBirth={birth} savedCharts={savedCharts} chartStyle={chartStyle} />
+              )}
+            </>
+          )
+        )}
+      </main>
+
+      {/* Status Bar */}
+      <footer className="statusbar">
+        <span>
+          Upkar Astrology · By Tarun Sengupta (Since 1990) · Ayanamsha: {birth.ayanamsha}{" "}
+          {chartData ? `(${chartData.panchanga.ayanamsha_dms})` : ""}
+        </span>
+        <span>
+          {chartData
+            ? `Lagna: ${chartData.lagna.rashi_name} ${chartData.lagna.dms} · Moon: ${chartData.planets[1].nakshatra_name} P${chartData.planets[1].pada}`
+            : "Ready"}
+        </span>
+      </footer>
+
+      {showBirthModal && (
+        <BirthDataModal
+          initial={birth}
+          savedCharts={savedCharts}
+          onClose={() => setShowBirthModal(false)}
+          onApply={handleApplyBirth}
+          onDeleteSaved={handleDeleteSaved}
+        />
+      )}
+
+      {showPrintModal && chartData && (
+        <PrintReportModal
+          data={chartData}
+          chartStyle={chartStyle}
+          onClose={() => setShowPrintModal(false)}
+        />
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,444 @@
+use swisseph::{
+    Body, CalcFlags, CalendarType, Ephemeris, EphemerisConfig, EphemerisSource, HouseSystem,
+    RiseSetFlags, SiderealMode,
+};
+
+use crate::constants::*;
+use crate::models::{BirthData, PanchangaInfo, PlanetPosition, SpecialLagna};
+
+pub fn ayanamsha_to_sidmode(name: &str) -> SiderealMode {
+    match name {
+        "TrueChitra" | "TrueCitra" => SiderealMode::TrueCitra,
+        "Raman" => SiderealMode::Raman,
+        "KP" | "Krishnamurti" => SiderealMode::Krishnamurti,
+        "Yukteswar" | "Yukteshwar" => SiderealMode::Yukteshwar,
+        "FaganBradley" => SiderealMode::FaganBradley,
+        "PushyaPaksha" | "TruePushya" => SiderealMode::TruePushya,
+        _ => SiderealMode::Lahiri,
+    }
+}
+
+pub fn make_ephemeris(ayanamsha: &str) -> Result<Ephemeris, String> {
+    let mut cfg = EphemerisConfig::default();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        cfg.ephemeris_source = EphemerisSource::Swiss;
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        cfg.ephemeris_source = EphemerisSource::Moshier;
+    }
+    cfg.set_sidereal_mode(ayanamsha_to_sidmode(ayanamsha) as i32, 0.0, 0.0);
+    Ephemeris::new(cfg).map_err(|e| format!("Ephemeris init failed: {e:?}"))
+}
+
+pub fn birth_to_jd_ut(b: &BirthData) -> f64 {
+    let local_hours = b.hour as f64 + b.minute as f64 / 60.0 + b.second as f64 / 3600.0;
+    let ut_hours = local_hours - b.tz_offset;
+    swisseph::date::julday(b.year, b.month as i32, b.day as i32, ut_hours, CalendarType::Gregorian)
+}
+
+pub fn jd_to_local_hms(jd_ut: f64, tz_offset: f64) -> String {
+    let local_jd = jd_ut + tz_offset / 24.0;
+    let (_, _, _, h) = swisseph::date::revjul(local_jd, CalendarType::Gregorian);
+    let total_sec = (h * 3600.0).round() as i64;
+    let total_sec = total_sec.rem_euclid(86400);
+    let hh = total_sec / 3600;
+    let mm = (total_sec % 3600) / 60;
+    let ss = total_sec % 60;
+    format!("{:02}:{:02}:{:02}", hh, mm, ss)
+}
+
+pub fn jd_to_local_datetime(jd_ut: f64, tz_offset: f64) -> String {
+    let local_jd = jd_ut + tz_offset / 24.0;
+    let (y, m, d, h) = swisseph::date::revjul(local_jd, CalendarType::Gregorian);
+    let total_sec = (h * 3600.0).round() as i64;
+    let total_sec = total_sec.rem_euclid(86400);
+    let hh = total_sec / 3600;
+    let mm = (total_sec % 3600) / 60;
+    let ss = total_sec % 60;
+    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", y, m, d, hh, mm, ss)
+}
+
+pub fn compute_sunrise_sunset(
+    eph: &Ephemeris,
+    jd_ut: f64,
+    tz_offset: f64,
+    lat: f64,
+    lon: f64,
+    alt: f64,
+) -> (f64, f64) {
+    // Find local midnight in UT
+    let local_jd = jd_ut + tz_offset / 24.0;
+    let (y, m, d, _) = swisseph::date::revjul(local_jd, CalendarType::Gregorian);
+    let local_midnight_ut =
+        swisseph::date::julday(y, m, d, 0.0, CalendarType::Gregorian) - tz_offset / 24.0;
+
+    let geopos = [lon, lat, alt];
+    let rise = eph
+        .rise_trans(
+            local_midnight_ut,
+            Body::Sun,
+            None,
+            CalcFlags::empty(),
+            RiseSetFlags::RISE | RiseSetFlags::DISC_CENTER,
+            geopos,
+            1013.25,
+            15.0,
+        )
+        .map(|r| r.time)
+        .unwrap_or(local_midnight_ut + 6.0 / 24.0);
+
+    let set = eph
+        .rise_trans(
+            rise,
+            Body::Sun,
+            None,
+            CalcFlags::empty(),
+            RiseSetFlags::SET | RiseSetFlags::DISC_CENTER,
+            geopos,
+            1013.25,
+            15.0,
+        )
+        .map(|r| r.time)
+        .unwrap_or(local_midnight_ut + 18.0 / 24.0);
+
+    (rise, set)
+}
+
+pub fn compute_positions(
+    eph: &Ephemeris,
+    jd_ut: f64,
+    lat: f64,
+    lon: f64,
+    node_type: &str,
+) -> Result<(PlanetPosition, Vec<PlanetPosition>, f64), String> {
+    let ayanamsa = eph
+        .get_ayanamsa_ut(jd_ut, CalcFlags::empty())
+        .map_err(|e| format!("Ayanamsha error: {e:?}"))?;
+
+    // Sidereal Ascendant (Whole Sign / Equal)
+    let houses = eph
+        .houses_ex2(jd_ut, CalcFlags::SIDEREAL, lat, lon, HouseSystem::WholeSign)
+        .map_err(|e| format!("Houses error: {e:?}"))?;
+    let asc_sid = normalize_deg(houses.ascmc.ascendant);
+    let asc_trop = normalize_deg(asc_sid + ayanamsa);
+    let lagna_rashi = (asc_sid / 30.0).floor() as usize % 12;
+    let lagna_deg = asc_sid % 30.0;
+    let lagna_nak = (asc_sid / (360.0 / 27.0)).floor() as usize % 27;
+    let lagna_pada = (((asc_sid % (360.0 / 27.0)) / (360.0 / 108.0)).floor() as u8).min(3) + 1;
+
+    let lagna = PlanetPosition {
+        id: "Asc".to_string(),
+        name: "Lagna (Asc)".to_string(),
+        abbr: "As".to_string(),
+        longitude: asc_sid,
+        tropical_longitude: asc_trop,
+        latitude: 0.0,
+        speed: 0.0,
+        retrograde: false,
+        combust: false,
+        rashi: lagna_rashi,
+        rashi_name: RASHI_NAMES[lagna_rashi].to_string(),
+        degree_in_rashi: lagna_deg,
+        dms: format_dms(lagna_deg),
+        nakshatra: lagna_nak,
+        nakshatra_name: NAKSHATRA_NAMES[lagna_nak].to_string(),
+        nakshatra_lord: NAKSHATRA_LORDS[lagna_nak % 9].to_string(),
+        pada: lagna_pada,
+        house: 1,
+        dignity: "Lagna".to_string(),
+        karaka: "".to_string(),
+        vargottama: crate::vargas::navamsha_rashi(asc_sid) == lagna_rashi,
+    };
+
+    let node_body = if node_type == "True" {
+        Body::TrueNode
+    } else {
+        Body::MeanNode
+    };
+
+    let bodies = [
+        Body::Sun,
+        Body::Moon,
+        Body::Mars,
+        Body::Mercury,
+        Body::Jupiter,
+        Body::Venus,
+        Body::Saturn,
+        node_body,
+    ];
+
+    let mut raw: Vec<(f64, f64, f64, f64)> = Vec::with_capacity(9);
+    for &b in &bodies {
+        let sid = eph
+            .calc_ut(jd_ut, b, CalcFlags::SPEED | CalcFlags::SIDEREAL)
+            .map_err(|e| format!("Calc error for {b:?}: {e:?}"))?;
+        let trop = eph
+            .calc_ut(jd_ut, b, CalcFlags::SPEED)
+            .map_err(|e| format!("Trop calc error for {b:?}: {e:?}"))?;
+        raw.push((
+            normalize_deg(sid.data[0]),
+            normalize_deg(trop.data[0]),
+            sid.data[1],
+            sid.data[3],
+        ));
+    }
+    // Ketu = Rahu + 180
+    let rahu = raw[7];
+    raw.push((
+        normalize_deg(rahu.0 + 180.0),
+        normalize_deg(rahu.1 + 180.0),
+        -rahu.2,
+        rahu.3,
+    ));
+
+    let sun_lon = raw[0].0;
+
+    // Determine 7 Chara Karakas (AK..DK) by highest degree_in_rashi among Sun..Saturn
+    let mut deg_order: Vec<(usize, f64)> = (0..7).map(|i| (i, raw[i].0 % 30.0)).collect();
+    deg_order.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    let karaka_labels = ["AK", "AmK", "BK", "MK", "PK", "GK", "DK"];
+    let mut karakas = vec![String::new(); 9];
+    for (rank, &(p_idx, _)) in deg_order.iter().enumerate() {
+        karakas[p_idx] = karaka_labels[rank].to_string();
+    }
+
+    let mut planets = Vec::with_capacity(9);
+    for i in 0..9 {
+        let (sid_lon, trop_lon, lat_deg, speed) = raw[i];
+        let rashi = (sid_lon / 30.0).floor() as usize % 12;
+        let deg_in_rashi = sid_lon % 30.0;
+        let nak = (sid_lon / (360.0 / 27.0)).floor() as usize % 27;
+        let pada = (((sid_lon % (360.0 / 27.0)) / (360.0 / 108.0)).floor() as u8).min(3) + 1;
+        let house = ((rashi + 12 - lagna_rashi) % 12) + 1;
+        let retrograde = if i >= 7 { true } else { speed < 0.0 };
+        let combust = is_combust(i, sid_lon, sun_lon, retrograde);
+        let dignity = planet_dignity(i, rashi, deg_in_rashi);
+        let vargottama = crate::vargas::navamsha_rashi(sid_lon) == rashi;
+
+        planets.push(PlanetPosition {
+            id: PLANET_NAMES[i].to_string(),
+            name: PLANET_NAMES[i].to_string(),
+            abbr: PLANET_ABBR[i].to_string(),
+            longitude: sid_lon,
+            tropical_longitude: trop_lon,
+            latitude: lat_deg,
+            speed,
+            retrograde,
+            combust,
+            rashi,
+            rashi_name: RASHI_NAMES[rashi].to_string(),
+            degree_in_rashi: deg_in_rashi,
+            dms: format_dms(deg_in_rashi),
+            nakshatra: nak,
+            nakshatra_name: NAKSHATRA_NAMES[nak].to_string(),
+            nakshatra_lord: NAKSHATRA_LORDS[nak % 9].to_string(),
+            pada,
+            house,
+            dignity,
+            karaka: karakas[i].clone(),
+            vargottama,
+        });
+    }
+
+    Ok((lagna, planets, ayanamsa))
+}
+
+pub fn compute_special_lagnas(
+    lagna: &PlanetPosition,
+    planets: &[PlanetPosition],
+    jd_ut: f64,
+    sunrise_jd: f64,
+) -> Vec<SpecialLagna> {
+    let sun_lon = planets[0].longitude;
+    let moon_lon = planets[1].longitude;
+
+    // Hours elapsed since sunrise (wrap to [0, 24))
+    let mut hrs_since_sr = (jd_ut - sunrise_jd) * 24.0;
+    if hrs_since_sr < 0.0 {
+        hrs_since_sr += 24.0;
+    }
+    let ghatis = hrs_since_sr * 2.5; // 1 hour = 2.5 ghatis
+
+    // Bhava Lagna: moves 1 sign (30°) every 2 hours (5 ghatis) -> 15°/hour
+    let bl = normalize_deg(sun_lon + hrs_since_sr * 15.0);
+    // Hora Lagna: moves 1 sign (30°) every 1 hour (2.5 ghatis) -> 30°/hour
+    let hl = normalize_deg(sun_lon + hrs_since_sr * 30.0);
+    // Ghati Lagna: moves 1 sign (30°) every 1 ghati (24 min) -> 75°/hour
+    let gl = normalize_deg(sun_lon + ghatis * 30.0);
+
+    // Sree Lagna: Lagna + fraction of Moon's nakshatra traversed * 360°
+    let nak_span = 360.0 / 27.0;
+    let moon_frac = (moon_lon % nak_span) / nak_span;
+    let sl = normalize_deg(lagna.longitude + moon_frac * 360.0);
+
+    // Arudha Lagna (AL) & Upapada Lagna (UL)
+    let al_rashi = arudha_pada(lagna.rashi, 0, planets);
+    let ul_rashi = arudha_pada(lagna.rashi, 11, planets);
+
+    let mk = |name: &str, abbr: &str, lon: f64| {
+        let r = (lon / 30.0).floor() as usize % 12;
+        let deg = lon % 30.0;
+        SpecialLagna {
+            name: name.to_string(),
+            abbr: abbr.to_string(),
+            longitude: lon,
+            rashi: r,
+            rashi_name: RASHI_NAMES[r].to_string(),
+            degree_in_rashi: deg,
+            dms: format_dms(deg),
+        }
+    };
+
+    vec![
+        mk("Bhava Lagna", "BL", bl),
+        mk("Hora Lagna", "HL", hl),
+        mk("Ghati Lagna", "GL", gl),
+        mk("Sree Lagna", "SL", sl),
+        mk("Arudha Lagna", "AL", al_rashi as f64 * 30.0 + 15.0),
+        mk("Upapada Lagna", "UL", ul_rashi as f64 * 30.0 + 15.0),
+    ]
+}
+
+pub fn arudha_pada(lagna_rashi: usize, house_offset: usize, planets: &[PlanetPosition]) -> usize {
+    let house_rashi = (lagna_rashi + house_offset) % 12;
+    let lord_idx = RASHI_LORD_IDX[house_rashi];
+    let lord_rashi = planets[lord_idx].rashi;
+    let dist = (lord_rashi + 12 - house_rashi) % 12;
+    let mut pada = (lord_rashi + dist) % 12;
+    // Parasara exception: if pada falls in the house itself (dist==0) or 7th from it (dist==6), add 10th (9 signs)
+    if pada == house_rashi || pada == (house_rashi + 6) % 12 {
+        pada = (pada + 9) % 12;
+    }
+    pada
+}
+
+pub fn compute_panchanga(
+    jd_ut: f64,
+    tz_offset: f64,
+    sunrise_jd: f64,
+    sunset_jd: f64,
+    sun_lon: f64,
+    moon_lon: f64,
+    ayanamsa: f64,
+    year: i32,
+) -> PanchangaInfo {
+    // Weekday based on sunrise (Vedic day starts at sunrise)
+    let local_jd = jd_ut + tz_offset / 24.0;
+    let mut wd = ((local_jd + 1.5).floor() as i64).rem_euclid(7) as usize;
+    if jd_ut < sunrise_jd {
+        wd = (wd + 6) % 7;
+    }
+
+    // Tithi (Moon - Sun) / 12°
+    let diff = normalize_deg(moon_lon - sun_lon);
+    let tithi_f = diff / 12.0;
+    let tithi_idx = (tithi_f.floor() as usize).min(29);
+    let tithi_pct_left = (1.0 - (tithi_f - tithi_f.floor())) * 100.0;
+    let (paksha, tithi_name) = if tithi_idx < 15 {
+        ("Shukla Paksha", TITHI_NAMES[tithi_idx])
+    } else if tithi_idx == 29 {
+        ("Krishna Paksha", "Amavasya")
+    } else {
+        ("Krishna Paksha", TITHI_NAMES[tithi_idx - 15])
+    };
+
+    // Nakshatra
+    let nak_span = 360.0 / 27.0;
+    let nak_f = moon_lon / nak_span;
+    let nak_idx = (nak_f.floor() as usize) % 27;
+    let nak_pct_left = (1.0 - (nak_f - nak_f.floor())) * 100.0;
+    let nak_pada = (((moon_lon % nak_span) / (360.0 / 108.0)).floor() as u8).min(3) + 1;
+
+    // Nitya Yoga: (Sun + Moon) / (360/27)
+    let yoga_idx = (normalize_deg(sun_lon + moon_lon) / nak_span).floor() as usize % 27;
+
+    // Karana (half-tithi, 6° each, 0..59)
+    let karana_num = (diff / 6.0).floor() as usize % 60;
+    let karana_name = match karana_num {
+        0 => "Kimstughna",
+        57 => "Shakuni",
+        58 => "Chatushpada",
+        59 => "Nagava",
+        k => MOVABLE_KARANAS[(k - 1) % 7],
+    };
+
+    // Day duration and 8-part segments for Rahu Kaal, Yamaganda, Gulika
+    let day_dur = (sunset_jd - sunrise_jd).max(0.1);
+    let seg = day_dur / 8.0;
+
+    // 1-indexed segments by weekday (Sun=0..Sat=6)
+    let rahu_seg = [8, 2, 7, 5, 6, 4, 3][wd] - 1;
+    let yama_seg = [5, 4, 3, 2, 1, 7, 6][wd] - 1;
+    let guli_seg = [7, 6, 5, 4, 3, 2, 1][wd] - 1;
+
+    let fmt_span = |s: f64, e: f64| {
+        format!(
+            "{} - {}",
+            &jd_to_local_hms(s, tz_offset)[..5],
+            &jd_to_local_hms(e, tz_offset)[..5]
+        )
+    };
+
+    let rahu_kaal = fmt_span(sunrise_jd + rahu_seg as f64 * seg, sunrise_jd + (rahu_seg + 1) as f64 * seg);
+    let yamaganda = fmt_span(sunrise_jd + yama_seg as f64 * seg, sunrise_jd + (yama_seg + 1) as f64 * seg);
+    let gulika_kaal = fmt_span(sunrise_jd + guli_seg as f64 * seg, sunrise_jd + (guli_seg + 1) as f64 * seg);
+
+    // Abhijit Muhurta: middle 1/15th of daytime (8th muhurta)
+    let muh = day_dur / 15.0;
+    let abhijit = fmt_span(sunrise_jd + 7.0 * muh, sunrise_jd + 8.0 * muh);
+
+    // Day duration formatted HH:MM:SS
+    let dur_sec = (day_dur * 86400.0).round() as u64;
+    let day_duration = format!(
+        "{:02}h {:02}m {:02}s",
+        dur_sec / 3600,
+        (dur_sec % 3600) / 60,
+        dur_sec % 60
+    );
+
+    // Hora Lord (Chaldean order: Sun, Venus, Mercury, Moon, Saturn, Jupiter, Mars)
+    let chaldean = ["Sun", "Venus", "Mercury", "Moon", "Saturn", "Jupiter", "Mars"];
+    let day_start_chaldean = [0, 3, 6, 2, 5, 1, 4][wd];
+    let mut hrs_since_sr = (jd_ut - sunrise_jd) * 24.0;
+    if hrs_since_sr < 0.0 {
+        hrs_since_sr += 24.0;
+    }
+    let hora_idx = (day_start_chaldean + (hrs_since_sr.floor() as usize)) % 7;
+
+    // Masa (solar sign of Sun approximation for lunar month)
+    let sun_rashi = (sun_lon / 30.0).floor() as usize % 12;
+    let masa = MASA_NAMES[sun_rashi].to_string();
+
+    // 60-year Samvatsara cycle (1987-88 = Prabhava = 0)
+    let samv_idx = ((year - 1987).rem_euclid(60)) as usize;
+
+    PanchangaInfo {
+        vara: VARA_NAMES[wd].to_string(),
+        vara_lord: VARA_LORDS[wd].to_string(),
+        tithi_number: (tithi_idx + 1) as u8,
+        tithi_name: tithi_name.to_string(),
+        paksha: paksha.to_string(),
+        tithi_percent_left: (tithi_pct_left * 10.0).round() / 10.0,
+        nakshatra_name: NAKSHATRA_NAMES[nak_idx].to_string(),
+        nakshatra_lord: NAKSHATRA_LORDS[nak_idx % 9].to_string(),
+        nakshatra_pada: nak_pada,
+        nakshatra_percent_left: (nak_pct_left * 10.0).round() / 10.0,
+        yoga_name: NITYA_YOGAS[yoga_idx].to_string(),
+        karana_name: karana_name.to_string(),
+        sunrise: jd_to_local_hms(sunrise_jd, tz_offset),
+        sunset: jd_to_local_hms(sunset_jd, tz_offset),
+        day_duration,
+        hora_lord: chaldean[hora_idx].to_string(),
+        rahu_kaal,
+        yamaganda,
+        gulika_kaal,
+        abhijit_muhurta: abhijit,
+        samvatsara: SAMVATSARAS[samv_idx].to_string(),
+        masa,
+        ayanamsha_value: ayanamsa,
+        ayanamsha_dms: format_dms(ayanamsa),
+        julian_day: jd_ut,
+    }
+}

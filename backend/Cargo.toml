@@ -1,0 +1,3 @@
+[workspace]
+members = ["jyotish-core", "jyotish-server", "jyotish-wasm"]
+resolver = "2"

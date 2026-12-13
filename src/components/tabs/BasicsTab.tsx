@@ -1,0 +1,228 @@
+import React, { useState } from "react";
+import type { ChartCalculationResponse, ChartStyle } from "../../types/jyotish";
+import { ChartView } from "../charts/ChartView";
+
+interface Props {
+  data: ChartCalculationResponse;
+  chartStyle: ChartStyle;
+}
+
+function dignityBadgeClass(d: string): string {
+  if (d === "Exalted" || d === "Moolatrikona") return "badge badge-exalted";
+  if (d === "Own Sign") return "badge badge-own";
+  if (d === "Debilitated") return "badge badge-debilitated";
+  if (d === "Enemy") return "badge badge-warn";
+  return "badge badge-neutral";
+}
+
+export const BasicsTab: React.FC<Props> = ({ data, chartStyle }) => {
+  const [secondVarga, setSecondVarga] = useState("D9");
+  const [showSav, setShowSav] = useState(false);
+
+  const d1 = data.vargas[0];
+  const d2Chart = data.vargas.find((v) => v.code === secondVarga) || data.vargas[8] || d1;
+  const p = data.panchanga;
+  const allRows = [data.lagna, ...data.planets];
+
+  return (
+    <div>
+      {/* Top Row: D1 Chart + Selectable Varga Chart + Panchanga */}
+      <div className="grid-basics">
+        <ChartView
+          chart={d1}
+          style={chartStyle}
+          sav={showSav ? data.ashtakavarga.sav : undefined}
+          title="Rashi (D-1)"
+          headerRight={
+            <label style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, fontWeight: 500, cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={showSav}
+                onChange={(e) => setShowSav(e.target.checked)}
+              />
+              SAV
+            </label>
+          }
+        />
+
+        <ChartView
+          chart={d2Chart}
+          style={chartStyle}
+          title={d2Chart.sanskrit_name}
+          headerRight={
+            <select
+              value={secondVarga}
+              onChange={(e) => setSecondVarga(e.target.value)}
+              style={{ padding: "2px 6px", fontSize: 11 }}
+            >
+              {data.vargas.map((v) => (
+                <option key={v.code} value={v.code}>
+                  {v.code} — {v.name}
+                </option>
+              ))}
+            </select>
+          }
+        />
+
+        <div className="card">
+          <div className="card-header">
+            <span>Panchanga &amp; Astronomical Data</span>
+            <span className="badge badge-accent">{data.birth_data.ayanamsha}</span>
+          </div>
+          <div className="card-body">
+            <div className="kv-grid">
+              <div className="kv-row">
+                <span className="kv-label">Vara (Day)</span>
+                <span className="kv-val">{p.vara}</span>
+              </div>
+              <div className="kv-row">
+                <span className="kv-label">Tithi</span>
+                <span className="kv-val">
+                  {p.paksha.split(" ")[0]} {p.tithi_name} ({p.tithi_percent_left}% left)
+                </span>
+              </div>
+              <div className="kv-row">
+                <span className="kv-label">Nakshatra</span>
+                <span className="kv-val">
+                  {p.nakshatra_name} P{p.nakshatra_pada} ({p.nakshatra_lord})
+                </span>
+              </div>
+              <div className="kv-row">
+                <span className="kv-label">Yoga</span>
+                <span className="kv-val">{p.yoga_name}</span>
+              </div>
+              <div className="kv-row">
+                <span className="kv-label">Karana</span>
+                <span className="kv-val">{p.karana_name}</span>
+              </div>
+              <div className="kv-row">
+                <span className="kv-label">Hora Lord</span>
+                <span className="kv-val">{p.hora_lord}</span>
+              </div>
+              <div className="kv-row">
+                <span className="kv-label">Sunrise / Sunset</span>
+                <span className="kv-val mono">
+                  {p.sunrise.slice(0, 5)} / {p.sunset.slice(0, 5)}
+                </span>
+              </div>
+              <div className="kv-row">
+                <span className="kv-label">Day Duration</span>
+                <span className="kv-val mono">{p.day_duration}</span>
+              </div>
+              <div className="kv-row">
+                <span className="kv-label">Rahu Kaal</span>
+                <span className="kv-val mono">{p.rahu_kaal}</span>
+              </div>
+              <div className="kv-row">
+                <span className="kv-label">Yamaganda</span>
+                <span className="kv-val mono">{p.yamaganda}</span>
+              </div>
+              <div className="kv-row">
+                <span className="kv-label">Gulika Kaal</span>
+                <span className="kv-val mono">{p.gulika_kaal}</span>
+              </div>
+              <div className="kv-row">
+                <span className="kv-label">Abhijit Muhurta</span>
+                <span className="kv-val mono">{p.abhijit_muhurta}</span>
+              </div>
+              <div className="kv-row">
+                <span className="kv-label">Masa / Samvatsara</span>
+                <span className="kv-val">
+                  {p.masa} · {p.samvatsara}
+                </span>
+              </div>
+              <div className="kv-row">
+                <span className="kv-label">Ayanamsha</span>
+                <span className="kv-val mono">{p.ayanamsha_dms}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Row: Planetary Longitudes Table + Special Lagnas */}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 310px", gap: 12 }}>
+        <div className="card">
+          <div className="card-header">
+            <span>Graha Sthiti (Planetary Positions)</span>
+            <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 400 }}>
+              Nodes: {data.birth_data.node_type} · JD {p.julian_day.toFixed(4)}
+            </span>
+          </div>
+          <div style={{ overflowX: "auto" }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Body</th>
+                  <th>Rashi</th>
+                  <th>Longitude</th>
+                  <th>Nakshatra (Pada)</th>
+                  <th>Nak Lord</th>
+                  <th>House</th>
+                  <th>Dignity</th>
+                  <th>Karaka</th>
+                  <th>Flags</th>
+                </tr>
+              </thead>
+              <tbody>
+                {allRows.map((pl) => (
+                  <tr key={pl.id}>
+                    <td style={{ fontWeight: 700 }}>
+                      {pl.name} <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>({pl.abbr})</span>
+                    </td>
+                    <td>{pl.rashi_name}</td>
+                    <td className="mono">{pl.dms}</td>
+                    <td>
+                      {pl.nakshatra_name} <span style={{ color: "var(--text-muted)" }}>P{pl.pada}</span>
+                    </td>
+                    <td>{pl.nakshatra_lord}</td>
+                    <td style={{ textAlign: "center", fontWeight: 600 }}>{pl.house}</td>
+                    <td>
+                      <span className={dignityBadgeClass(pl.dignity)}>{pl.dignity}</span>
+                    </td>
+                    <td>
+                      {pl.karaka && <span className="badge badge-accent">{pl.karaka}</span>}
+                    </td>
+                    <td style={{ display: "flex", gap: 4 }}>
+                      {pl.retrograde && pl.abbr !== "Ra" && pl.abbr !== "Ke" && (
+                        <span className="badge badge-warn">Retro</span>
+                      )}
+                      {pl.combust && <span className="badge badge-debilitated">Combust</span>}
+                      {pl.vargottama && <span className="badge badge-exalted">Vargottama</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card-header">
+            <span>Special Lagnas &amp; Arudhas</span>
+          </div>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Lagna</th>
+                <th>Rashi</th>
+                <th>Deg</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.special_lagnas.map((sl) => (
+                <tr key={sl.abbr}>
+                  <td style={{ fontWeight: 600 }}>
+                    {sl.name} <span style={{ color: "var(--text-muted)" }}>({sl.abbr})</span>
+                  </td>
+                  <td>{sl.rashi_name.split(" ")[0]}</td>
+                  <td className="mono">{sl.dms}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};

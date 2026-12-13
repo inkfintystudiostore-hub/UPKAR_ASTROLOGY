@@ -1,0 +1,666 @@
+use chrono::{NaiveDate, Utc};
+use swisseph::CalendarType;
+
+use crate::constants::{PLANET_NAMES, RASHI_LORD_IDX, RASHI_NAMES};
+use crate::ephemeris::{birth_to_jd_ut, jd_to_local_datetime};
+use crate::models::{
+    ActiveDashaChain, BirthData, DashaPeriod, DashaSublevelRequest, DashaSublevelResponse,
+    DashaSystemResult, PlanetPosition, ShadbalaEntry,
+};
+
+const DAYS_PER_YEAR: f64 = 365.2425;
+
+pub const VIM_LORDS: [(&str, f64); 9] = [
+    ("Ketu", 7.0),
+    ("Venus", 20.0),
+    ("Sun", 6.0),
+    ("Moon", 10.0),
+    ("Mars", 7.0),
+    ("Rahu", 18.0),
+    ("Jupiter", 16.0),
+    ("Saturn", 19.0),
+    ("Mercury", 17.0),
+];
+
+pub const YOGINI_LORDS: [(&str, f64); 8] = [
+    ("Mangala (Moon)", 1.0),
+    ("Pingala (Sun)", 2.0),
+    ("Dhanya (Jupiter)", 3.0),
+    ("Bhramari (Mars)", 4.0),
+    ("Bhadrika (Mercury)", 5.0),
+    ("Ulka (Saturn)", 6.0),
+    ("Siddha (Venus)", 7.0),
+    ("Sankata (Rahu)", 8.0),
+];
+
+pub const ASHT_LORDS: [(&str, f64); 8] = [
+    ("Sun", 6.0),
+    ("Moon", 15.0),
+    ("Mars", 8.0),
+    ("Mercury", 17.0),
+    ("Saturn", 10.0),
+    ("Jupiter", 19.0),
+    ("Rahu", 12.0),
+    ("Venus", 21.0),
+];
+
+use std::sync::atomic::{AtomicI64, Ordering};
+
+static OVERRIDE_UNIX_SECS: AtomicI64 = AtomicI64::new(0);
+
+pub fn set_current_unix_secs(secs: i64) {
+    OVERRIDE_UNIX_SECS.store(secs, Ordering::Relaxed);
+}
+
+fn now_jd_ut() -> f64 {
+    let ov = OVERRIDE_UNIX_SECS.load(Ordering::Relaxed);
+    if ov > 0 {
+        return 2440587.5 + (ov as f64) / 86400.0;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let now = Utc::now();
+        let secs = now.timestamp() as f64 + now.timestamp_subsec_nanos() as f64 / 1e9;
+        2440587.5 + secs / 86400.0
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        2461000.5
+    }
+}
+
+fn fmt_jd_date(jd_ut: f64, tz_offset: f64) -> String {
+    let dt = jd_to_local_datetime(jd_ut, tz_offset);
+    dt[..10].to_string()
+}
+
+fn fmt_jd_hm(jd_ut: f64, tz_offset: f64) -> String {
+    let dt = jd_to_local_datetime(jd_ut, tz_offset);
+    dt[..16].to_string()
+}
+
+fn system_lords_and_total(system_name: &str) -> (&'static [(&'static str, f64)], f64) {
+    if system_name.contains("Yogini") {
+        (&YOGINI_LORDS, 36.0)
+    } else if system_name.contains("Ashtottari") {
+        (&ASHT_LORDS, 108.0)
+    } else {
+        (&VIM_LORDS, 120.0)
+    }
+}
+
+/// Build Levels 1-3 (Mahadasha -> Antardasha -> Pratyantardasha) using exact fractional Julian Days
+fn build_nakshatra_dasha_jd(
+    birth_jd: f64,
+    now_jd: f64,
+    tz_offset: f64,
+    lords: &[(&str, f64)],
+    start_idx: usize,
+    balance_fraction: f64,
+    total_years: f64,
+) -> Vec<DashaPeriod> {
+    let n = lords.len();
+    let mut cursor = birth_jd;
+    let mut mahas = Vec::with_capacity(n);
+
+    for step in 0..n {
+        let idx = (start_idx + step) % n;
+        let (lord, full_yrs) = lords[idx];
+        let md_yrs = if step == 0 {
+            full_yrs * balance_fraction
+        } else {
+            full_yrs
+        };
+        let md_start = cursor;
+        let md_end = md_start + md_yrs * DAYS_PER_YEAR;
+        let md_current = now_jd >= md_start && now_jd < md_end;
+
+        let theoretical_md_start = if step == 0 {
+            md_end - full_yrs * DAYS_PER_YEAR
+        } else {
+            md_start
+        };
+        let mut ad_cursor = theoretical_md_start;
+        let mut ads = Vec::new();
+
+        for ad_step in 0..n {
+            let ad_idx = (idx + ad_step) % n;
+            let (ad_lord, ad_base) = lords[ad_idx];
+            let ad_yrs = full_yrs * ad_base / total_years;
+            let ad_start = ad_cursor;
+            let ad_end = ad_start + ad_yrs * DAYS_PER_YEAR;
+            ad_cursor = ad_end;
+
+            if ad_end <= birth_jd {
+                continue;
+            }
+            let eff_ad_start = ad_start.max(birth_jd);
+            let ad_current = now_jd >= eff_ad_start && now_jd < ad_end;
+
+            let mut pd_cursor = ad_start;
+            let mut pds = Vec::new();
+            for pd_step in 0..n {
+                let pd_idx = (ad_idx + pd_step) % n;
+                let (pd_lord, pd_base) = lords[pd_idx];
+                let pd_yrs = ad_yrs * pd_base / total_years;
+                let pd_start = pd_cursor;
+                let pd_end = pd_start + pd_yrs * DAYS_PER_YEAR;
+                pd_cursor = pd_end;
+
+                if pd_end <= birth_jd {
+                    continue;
+                }
+                let eff_pd_start = pd_start.max(birth_jd);
+                pds.push(DashaPeriod {
+                    lord: pd_lord.to_string(),
+                    start_date: fmt_jd_date(eff_pd_start, tz_offset),
+                    end_date: fmt_jd_date(pd_end, tz_offset),
+                    start_datetime: fmt_jd_hm(eff_pd_start, tz_offset),
+                    end_datetime: fmt_jd_hm(pd_end, tz_offset),
+                    start_jd: eff_pd_start,
+                    end_jd: pd_end,
+                    duration_years: (pd_yrs * 10000.0).round() / 10000.0,
+                    is_current: now_jd >= eff_pd_start && now_jd < pd_end,
+                    sub_periods: Vec::new(),
+                });
+            }
+
+            ads.push(DashaPeriod {
+                lord: ad_lord.to_string(),
+                start_date: fmt_jd_date(eff_ad_start, tz_offset),
+                end_date: fmt_jd_date(ad_end, tz_offset),
+                start_datetime: fmt_jd_hm(eff_ad_start, tz_offset),
+                end_datetime: fmt_jd_hm(ad_end, tz_offset),
+                start_jd: eff_ad_start,
+                end_jd: ad_end,
+                duration_years: (ad_yrs * 1000.0).round() / 1000.0,
+                is_current: ad_current,
+                sub_periods: pds,
+            });
+        }
+
+        mahas.push(DashaPeriod {
+            lord: lord.to_string(),
+            start_date: fmt_jd_date(md_start, tz_offset),
+            end_date: fmt_jd_date(md_end, tz_offset),
+            start_datetime: fmt_jd_hm(md_start, tz_offset),
+            end_datetime: fmt_jd_hm(md_end, tz_offset),
+            start_jd: md_start,
+            end_jd: md_end,
+            duration_years: (md_yrs * 100.0).round() / 100.0,
+            is_current: md_current,
+            sub_periods: ads,
+        });
+        cursor = md_end;
+    }
+    mahas
+}
+
+/// Compute Level 4 (Sookshma Dasha) and Level 5 (Prana Dasha) for any Pratyantardasha
+pub fn compute_sookshma_and_prana_periods(
+    system_name: &str,
+    pd_lord: &str,
+    pd_start_jd: f64,
+    pd_end_jd: f64,
+    tz_offset: f64,
+    now_jd: f64,
+) -> Vec<DashaPeriod> {
+    let (lords, total_years) = system_lords_and_total(system_name);
+    let n = lords.len();
+    let pd_idx = lords
+        .iter()
+        .position(|(l, _)| *l == pd_lord)
+        .unwrap_or(0);
+    let pd_days = (pd_end_jd - pd_start_jd).max(0.0);
+
+    let mut s_cursor = pd_start_jd;
+    let mut sookshmas = Vec::with_capacity(n);
+
+    for s_step in 0..n {
+        let s_idx = (pd_idx + s_step) % n;
+        let (s_lord, s_base) = lords[s_idx];
+        let s_days = pd_days * s_base / total_years;
+        let s_start = s_cursor;
+        let s_end = s_start + s_days;
+        s_cursor = s_end;
+
+        // Level 5: Prana Dasha inside each Sookshma
+        let mut p_cursor = s_start;
+        let mut pranas = Vec::with_capacity(n);
+        for p_step in 0..n {
+            let p_idx = (s_idx + p_step) % n;
+            let (p_lord, p_base) = lords[p_idx];
+            let p_days = s_days * p_base / total_years;
+            let p_start = p_cursor;
+            let p_end = p_start + p_days;
+            p_cursor = p_end;
+
+            pranas.push(DashaPeriod {
+                lord: p_lord.to_string(),
+                start_date: fmt_jd_date(p_start, tz_offset),
+                end_date: fmt_jd_date(p_end, tz_offset),
+                start_datetime: fmt_jd_hm(p_start, tz_offset),
+                end_datetime: fmt_jd_hm(p_end, tz_offset),
+                start_jd: p_start,
+                end_jd: p_end,
+                duration_years: p_days / DAYS_PER_YEAR,
+                is_current: now_jd >= p_start && now_jd < p_end,
+                sub_periods: Vec::new(),
+            });
+        }
+
+        sookshmas.push(DashaPeriod {
+            lord: s_lord.to_string(),
+            start_date: fmt_jd_date(s_start, tz_offset),
+            end_date: fmt_jd_date(s_end, tz_offset),
+            start_datetime: fmt_jd_hm(s_start, tz_offset),
+            end_datetime: fmt_jd_hm(s_end, tz_offset),
+            start_jd: s_start,
+            end_jd: s_end,
+            duration_years: s_days / DAYS_PER_YEAR,
+            is_current: now_jd >= s_start && now_jd < s_end,
+            sub_periods: pranas,
+        });
+    }
+
+    sookshmas
+}
+
+fn clean_planet_name(lord: &str) -> &str {
+    if let Some(start) = lord.find('(') {
+        if let Some(end) = lord.find(')') {
+            return &lord[start + 1..end];
+        }
+    }
+    lord
+}
+
+pub fn interpret_dasha_combo(
+    md: &str,
+    ad: &str,
+    pd: &str,
+    lagna: &PlanetPosition,
+    planets: &[PlanetPosition],
+    shadbala: &[ShadbalaEntry],
+) -> String {
+    let find_p = |name: &str| planets.iter().find(|p| p.name == clean_planet_name(name));
+    let owned_houses = |name: &str| -> Vec<usize> {
+        let Some(p_idx) = PLANET_NAMES.iter().position(|&n| n == clean_planet_name(name)) else {
+            return Vec::new();
+        };
+        if p_idx >= 7 {
+            return Vec::new();
+        }
+        (0..12)
+            .filter(|&h| RASHI_LORD_IDX[(lagna.rashi + h) % 12] == p_idx)
+            .map(|h| h + 1)
+            .collect()
+    };
+
+    let md_p = find_p(md);
+    let ad_p = find_p(ad);
+    let pd_p = find_p(pd);
+
+    let mut parts = Vec::new();
+    if let Some(mp) = md_p {
+        let owns = owned_houses(md);
+        let own_str = if owns.is_empty() {
+            "karmic node".to_string()
+        } else {
+            format!("lord of H{}", owns.iter().map(|h| h.to_string()).collect::<Vec<_>>().join("/H"))
+        };
+        let sb_note = shadbala
+            .iter()
+            .find(|s| s.planet == mp.name)
+            .map(|s| format!(", Shadbala {} ({:.2}x)", s.strength_label, s.ratio))
+            .unwrap_or_default();
+        parts.push(format!(
+            "{} Mahadasha ({}, placed in H{} in {}{sb_note}) sets the overarching life chapter.",
+            mp.name, own_str, mp.house, mp.dignity
+        ));
+    }
+
+    if let (Some(mp), Some(ap)) = (md_p, ad_p) {
+        let dist = ((ap.rashi + 12 - mp.rashi) % 12) + 1;
+        let rel = match dist {
+            1 => "conjunct MD lord (intense unified activation)",
+            5 | 9 => "in 5/9 Navapanchama from MD lord (harmonious fortune & flow)",
+            4 | 7 | 10 => "in Kendra from MD lord (active results & tangible progress)",
+            3 | 11 => "in 3/11 Upachaya from MD lord (effort yields growing gains)",
+            6 | 8 => "in 6/8 Shadashtaka from MD lord (friction, pivots & disciplined effort needed)",
+            _ => "in 2/12 Dwirdwadasha from MD lord (resource shifts, expenses or restructuring)",
+        };
+        parts.push(format!(
+            "{} Antardasha (H{}, {}) is {rel}.",
+            ap.name, ap.house, ap.dignity
+        ));
+    }
+
+    if let Some(pp) = pd_p {
+        parts.push(format!(
+            "{} Pratyantardasha focuses short-term events on House {} themes.",
+            pp.name, pp.house
+        ));
+    }
+
+    if parts.is_empty() {
+        format!("Active cycle: {md} / {ad} / {pd}.")
+    } else {
+        parts.join(" ")
+    }
+}
+
+pub fn compute_active_5_level_chain(
+    vim_mahas: &[DashaPeriod],
+    tz_offset: f64,
+    lagna: &PlanetPosition,
+    planets: &[PlanetPosition],
+    shadbala: &[ShadbalaEntry],
+) -> ActiveDashaChain {
+    let now_jd = now_jd_ut();
+    let md = vim_mahas
+        .iter()
+        .find(|m| m.is_current)
+        .or_else(|| vim_mahas.first());
+    let ad = md.and_then(|m| m.sub_periods.iter().find(|a| a.is_current).or_else(|| m.sub_periods.first()));
+    let pd = ad.and_then(|a| a.sub_periods.iter().find(|p| p.is_current).or_else(|| a.sub_periods.first()));
+
+    let md_lord = md.map(|m| m.lord.clone()).unwrap_or_else(|| "—".into());
+    let ad_lord = ad.map(|a| a.lord.clone()).unwrap_or_else(|| "—".into());
+    let pd_lord = pd.map(|p| p.lord.clone()).unwrap_or_else(|| "—".into());
+
+    let (sookshma_lord, prana_lord, prana_window) = if let Some(p) = pd {
+        let sookshmas = compute_sookshma_and_prana_periods(
+            "Vimshottari Dasha",
+            &p.lord,
+            p.start_jd,
+            p.end_jd,
+            tz_offset,
+            now_jd,
+        );
+        let cur_s = sookshmas.iter().find(|s| s.is_current).or_else(|| sookshmas.first());
+        let cur_pr = cur_s.and_then(|s| s.sub_periods.iter().find(|pr| pr.is_current).or_else(|| s.sub_periods.first()));
+        (
+            cur_s.map(|s| s.lord.clone()).unwrap_or_else(|| "—".into()),
+            cur_pr.map(|pr| pr.lord.clone()).unwrap_or_else(|| "—".into()),
+            cur_pr
+                .map(|pr| format!("{} → {}", pr.start_datetime, pr.end_datetime))
+                .unwrap_or_default(),
+        )
+    } else {
+        ("—".into(), "—".into(), String::new())
+    };
+
+    let reading = interpret_dasha_combo(&md_lord, &ad_lord, &pd_lord, lagna, planets, shadbala);
+
+    ActiveDashaChain {
+        system_name: "Vimshottari Dasha".to_string(),
+        mahadasha: md_lord,
+        antardasha: ad_lord,
+        pratyantardasha: pd_lord,
+        sookshma: sookshma_lord,
+        prana: prana_lord,
+        prana_window,
+        reading,
+    }
+}
+
+pub fn compute_dasha_sublevels(req: &DashaSublevelRequest) -> Result<DashaSublevelResponse, String> {
+    let now_jd = now_jd_ut();
+    let sookshmas = compute_sookshma_and_prana_periods(
+        &req.system_name,
+        &req.pd_lord,
+        req.pd_start_jd,
+        req.pd_end_jd,
+        req.tz_offset,
+        now_jd,
+    );
+
+    let reading = if let (Some(b), Some(md), Some(ad)) = (&req.birth_data, &req.md_lord, &req.ad_lord) {
+        let eph = crate::ephemeris::make_ephemeris(&b.ayanamsha)?;
+        let jd = birth_to_jd_ut(b);
+        let (lagna, planets, _) =
+            crate::ephemeris::compute_positions(&eph, jd, b.latitude, b.longitude, &b.node_type)?;
+        let (sr, ss) = crate::ephemeris::compute_sunrise_sunset(
+            &eph,
+            jd,
+            b.tz_offset,
+            b.latitude,
+            b.longitude,
+            b.altitude,
+        );
+        let sb = crate::strengths::compute_shadbala(&lagna, &planets, jd, sr, ss);
+        interpret_dasha_combo(md, ad, &req.pd_lord, &lagna, &planets, &sb)
+    } else {
+        format!("Sub-periods for {} Pratyantardasha.", req.pd_lord)
+    };
+
+    Ok(DashaSublevelResponse { sookshmas, reading })
+}
+
+fn build_rashi_dasha(
+    birth_jd: f64,
+    now_jd: f64,
+    tz_offset: f64,
+    order_and_years: &[(usize, f64)],
+    direct_sub: bool,
+) -> Vec<DashaPeriod> {
+    let mut cursor = birth_jd;
+    let mut mahas = Vec::with_capacity(order_and_years.len());
+
+    for &(rashi, yrs) in order_and_years {
+        let md_start = cursor;
+        let md_end = md_start + yrs * DAYS_PER_YEAR;
+        let md_current = now_jd >= md_start && now_jd < md_end;
+
+        let ad_yrs = yrs / 12.0;
+        let mut ad_cursor = md_start;
+        let mut ads = Vec::with_capacity(12);
+        for step in 0..12 {
+            let sub_rashi = if direct_sub {
+                (rashi + step) % 12
+            } else {
+                (rashi + 12 - step) % 12
+            };
+            let ad_start = ad_cursor;
+            let ad_end = ad_start + ad_yrs * DAYS_PER_YEAR;
+            ad_cursor = ad_end;
+            ads.push(DashaPeriod {
+                lord: RASHI_NAMES[sub_rashi].to_string(),
+                start_date: fmt_jd_date(ad_start, tz_offset),
+                end_date: fmt_jd_date(ad_end, tz_offset),
+                start_datetime: fmt_jd_hm(ad_start, tz_offset),
+                end_datetime: fmt_jd_hm(ad_end, tz_offset),
+                start_jd: ad_start,
+                end_jd: ad_end,
+                duration_years: (ad_yrs * 100.0).round() / 100.0,
+                is_current: now_jd >= ad_start && now_jd < ad_end,
+                sub_periods: Vec::new(),
+            });
+        }
+
+        mahas.push(DashaPeriod {
+            lord: RASHI_NAMES[rashi].to_string(),
+            start_date: fmt_jd_date(md_start, tz_offset),
+            end_date: fmt_jd_date(md_end, tz_offset),
+            start_datetime: fmt_jd_hm(md_start, tz_offset),
+            end_datetime: fmt_jd_hm(md_end, tz_offset),
+            start_jd: md_start,
+            end_jd: md_end,
+            duration_years: yrs,
+            is_current: md_current,
+            sub_periods: ads,
+        });
+        cursor = md_end;
+    }
+    mahas
+}
+
+pub fn compute_all_dashas(
+    birth: &BirthData,
+    lagna: &PlanetPosition,
+    planets: &[PlanetPosition],
+) -> Vec<DashaSystemResult> {
+    let birth_jd = birth_to_jd_ut(birth);
+    let now_jd = now_jd_ut();
+
+    let moon_lon = planets[1].longitude;
+    let nak_span = 360.0 / 27.0;
+    let nak_idx = (moon_lon / nak_span).floor() as usize % 27;
+    let balance = 1.0 - ((moon_lon % nak_span) / nak_span);
+
+    // 1. Vimshottari Dasha (120 years)
+    let vimshottari = DashaSystemResult {
+        system_name: "Vimshottari Dasha".to_string(),
+        description: "120-year Moon Nakshatra cycle (Parashara universal 5-level dasha)".to_string(),
+        total_years: 120.0,
+        mahadashas: build_nakshatra_dasha_jd(
+            birth_jd,
+            now_jd,
+            birth.tz_offset,
+            &VIM_LORDS,
+            nak_idx % 9,
+            balance,
+            120.0,
+        ),
+    };
+
+    // 2. Yogini Dasha (36 years)
+    let yogini_start = (nak_idx + 3) % 8;
+    let yogini = DashaSystemResult {
+        system_name: "Yogini Dasha".to_string(),
+        description: "36-year rapid timing cycle from Moon's Nakshatra (5-level)".to_string(),
+        total_years: 36.0,
+        mahadashas: build_nakshatra_dasha_jd(
+            birth_jd,
+            now_jd,
+            birth.tz_offset,
+            &YOGINI_LORDS,
+            yogini_start,
+            balance,
+            36.0,
+        ),
+    };
+
+    // 3. Ashtottari Dasha (108 years)
+    let from_ardra = (nak_idx + 27 - 5) % 27;
+    let asht_start = (from_ardra * 8 / 27) % 8;
+    let ashtottari = DashaSystemResult {
+        system_name: "Ashtottari Dasha".to_string(),
+        description: "108-year conditional dasha (5-level precision)".to_string(),
+        total_years: 108.0,
+        mahadashas: build_nakshatra_dasha_jd(
+            birth_jd,
+            now_jd,
+            birth.tz_offset,
+            &ASHT_LORDS,
+            asht_start,
+            balance,
+            108.0,
+        ),
+    };
+
+    // 4. Chara Dasha (Jaimini K.N. Rao method)
+    let ninth_from_lagna = (lagna.rashi + 8) % 12;
+    let chara_direct = matches!(ninth_from_lagna, 0 | 1 | 2 | 6 | 7 | 8);
+    let mut chara_seq = Vec::with_capacity(12);
+    for step in 0..12 {
+        let r = if chara_direct {
+            (lagna.rashi + step) % 12
+        } else {
+            (lagna.rashi + 12 - step) % 12
+        };
+        let lord_rashi = planets[RASHI_LORD_IDX[r]].rashi;
+        let is_direct_sign = matches!(r, 0 | 1 | 2 | 6 | 7 | 8);
+        let dist = if is_direct_sign {
+            (lord_rashi + 12 - r) % 12
+        } else {
+            (r + 12 - lord_rashi) % 12
+        };
+        let yrs = if dist == 0 { 12.0 } else { dist as f64 };
+        chara_seq.push((r, yrs));
+    }
+    let chara_total: f64 = chara_seq.iter().map(|(_, y)| *y).sum();
+    let chara = DashaSystemResult {
+        system_name: "Chara Dasha (Jaimini)".to_string(),
+        description: "Rashi-based Jaimini dasha using K.N. Rao progression".to_string(),
+        total_years: chara_total,
+        mahadashas: build_rashi_dasha(birth_jd, now_jd, birth.tz_offset, &chara_seq, chara_direct),
+    };
+
+    // 5. Narayana Dasha
+    let c1 = planets.iter().filter(|p| p.rashi == lagna.rashi).count();
+    let c7 = planets.iter().filter(|p| p.rashi == (lagna.rashi + 6) % 12).count();
+    let start_rashi = if c7 > c1 {
+        (lagna.rashi + 6) % 12
+    } else {
+        lagna.rashi
+    };
+    let ninth_from_start = (start_rashi + 8) % 12;
+    let nar_direct = matches!(ninth_from_start, 0 | 1 | 2 | 6 | 7 | 8);
+    let jump = match start_rashi % 3 {
+        0 => 1,
+        1 => 5,
+        _ => 4,
+    };
+    let mut nar_seq = Vec::with_capacity(12);
+    let mut seen = [false; 12];
+    let mut cur = start_rashi;
+    for _ in 0..12 {
+        while seen[cur] {
+            cur = (cur + 1) % 12;
+        }
+        seen[cur] = true;
+        let lord_rashi = planets[RASHI_LORD_IDX[cur]].rashi;
+        let odd_footed = matches!(cur, 0 | 1 | 2 | 6 | 7 | 8);
+        let dist = if odd_footed {
+            (lord_rashi + 12 - cur) % 12
+        } else {
+            (cur + 12 - lord_rashi) % 12
+        };
+        let yrs = if dist == 0 { 12.0 } else { dist as f64 };
+        nar_seq.push((cur, yrs));
+        cur = if nar_direct {
+            (cur + jump) % 12
+        } else {
+            (cur + 12 - jump) % 12
+        };
+    }
+    let nar_total: f64 = nar_seq.iter().map(|(_, y)| *y).sum();
+    let narayana = DashaSystemResult {
+        system_name: "Narayana Dasha".to_string(),
+        description: "Phalit Rashi Dasha starting from stronger of Lagna/7th house".to_string(),
+        total_years: nar_total,
+        mahadashas: build_rashi_dasha(birth_jd, now_jd, birth.tz_offset, &nar_seq, nar_direct),
+    };
+
+    vec![vimshottari, yogini, ashtottari, chara, narayana]
+}
+
+/// 1-year Mudda Dasha for Tajaka Varshaphala
+pub fn compute_mudda_dasha(start_date: NaiveDate, moon_lon: f64) -> Vec<DashaPeriod> {
+    use chrono::Datelike;
+    let start_jd = swisseph::date::julday(
+        start_date.year(),
+        start_date.month() as i32,
+        start_date.day() as i32,
+        0.0,
+        CalendarType::Gregorian,
+    );
+    let now_jd = now_jd_ut();
+    let nak_span = 360.0 / 27.0;
+    let nak_idx = (moon_lon / nak_span).floor() as usize % 27;
+    let balance = 1.0 - ((moon_lon % nak_span) / nak_span);
+    let mudda_lords: [(&str, f64); 9] = [
+        ("Ketu", 7.0 / 120.0),
+        ("Venus", 20.0 / 120.0),
+        ("Sun", 6.0 / 120.0),
+        ("Moon", 10.0 / 120.0),
+        ("Mars", 7.0 / 120.0),
+        ("Rahu", 18.0 / 120.0),
+        ("Jupiter", 16.0 / 120.0),
+        ("Saturn", 19.0 / 120.0),
+        ("Mercury", 17.0 / 120.0),
+    ];
+    build_nakshatra_dasha_jd(start_jd, now_jd, 0.0, &mudda_lords, nak_idx % 9, balance, 1.0)
+}

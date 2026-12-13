@@ -1,0 +1,561 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BirthData {
+    pub name: String,
+    pub year: i32,
+    pub month: u32,
+    pub day: u32,
+    pub hour: u32,
+    pub minute: u32,
+    pub second: u32,
+    pub tz_offset: f64,
+    pub latitude: f64,
+    pub longitude: f64,
+    #[serde(default)]
+    pub altitude: f64,
+    pub place: String,
+    #[serde(default = "default_ayanamsha")]
+    pub ayanamsha: String,
+    #[serde(default = "default_node_type")]
+    pub node_type: String,
+}
+
+fn default_ayanamsha() -> String {
+    "Lahiri".to_string()
+}
+
+fn default_node_type() -> String {
+    "Mean".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlanetPosition {
+    pub id: String,
+    pub name: String,
+    pub abbr: String,
+    pub longitude: f64,
+    pub tropical_longitude: f64,
+    pub latitude: f64,
+    pub speed: f64,
+    pub retrograde: bool,
+    pub combust: bool,
+    pub rashi: usize,
+    pub rashi_name: String,
+    pub degree_in_rashi: f64,
+    pub dms: String,
+    pub nakshatra: usize,
+    pub nakshatra_name: String,
+    pub nakshatra_lord: String,
+    pub pada: u8,
+    pub house: usize,
+    pub dignity: String,
+    pub karaka: String,
+    pub vargottama: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpecialLagna {
+    pub name: String,
+    pub abbr: String,
+    pub longitude: f64,
+    pub rashi: usize,
+    pub rashi_name: String,
+    pub degree_in_rashi: f64,
+    pub dms: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DivisionalPlacement {
+    pub id: String,
+    pub abbr: String,
+    pub rashi: usize,
+    pub degree_in_rashi: f64,
+    pub retrograde: bool,
+    pub combust: bool,
+    pub dignity: String,
+    pub vargottama: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DivisionalChart {
+    pub code: String,
+    pub name: String,
+    pub sanskrit_name: String,
+    pub signification: String,
+    pub lagna_rashi: usize,
+    pub placements: Vec<DivisionalPlacement>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PanchangaInfo {
+    pub vara: String,
+    pub vara_lord: String,
+    pub tithi_number: u8,
+    pub tithi_name: String,
+    pub paksha: String,
+    pub tithi_percent_left: f64,
+    pub nakshatra_name: String,
+    pub nakshatra_lord: String,
+    pub nakshatra_pada: u8,
+    pub nakshatra_percent_left: f64,
+    pub yoga_name: String,
+    pub karana_name: String,
+    pub sunrise: String,
+    pub sunset: String,
+    pub day_duration: String,
+    pub hora_lord: String,
+    pub rahu_kaal: String,
+    pub yamaganda: String,
+    pub gulika_kaal: String,
+    pub abhijit_muhurta: String,
+    pub samvatsara: String,
+    pub masa: String,
+    pub ayanamsha_value: f64,
+    pub ayanamsha_dms: String,
+    pub julian_day: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DashaPeriod {
+    pub lord: String,
+    pub start_date: String,
+    pub end_date: String,
+    #[serde(default)]
+    pub start_datetime: String,
+    #[serde(default)]
+    pub end_datetime: String,
+    #[serde(default)]
+    pub start_jd: f64,
+    #[serde(default)]
+    pub end_jd: f64,
+    pub duration_years: f64,
+    pub is_current: bool,
+    pub sub_periods: Vec<DashaPeriod>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DashaSublevelRequest {
+    pub system_name: String,
+    pub pd_lord: String,
+    pub pd_start_jd: f64,
+    pub pd_end_jd: f64,
+    pub tz_offset: f64,
+    pub birth_data: Option<BirthData>,
+    pub md_lord: Option<String>,
+    pub ad_lord: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DashaSublevelResponse {
+    pub sookshmas: Vec<DashaPeriod>,
+    pub reading: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ActiveDashaChain {
+    pub system_name: String,
+    pub mahadasha: String,
+    pub antardasha: String,
+    pub pratyantardasha: String,
+    pub sookshma: String,
+    pub prana: String,
+    pub prana_window: String,
+    pub reading: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CharacterSection {
+    pub title: String,
+    pub basis: String,
+    pub summary: String,
+    pub traits: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BalanceItem {
+    pub label: String,
+    pub percent: u8,
+    pub count: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CharacterProfile {
+    pub person_name: String,
+    pub headline_archetype: String,
+    pub core_essence: String,
+    pub gana: String,
+    pub nadi: String,
+    pub yoni: String,
+    pub nakshatra_deity: String,
+    pub dominant_planet: String,
+    pub elements: Vec<BalanceItem>,
+    pub modalities: Vec<BalanceItem>,
+    pub sections: Vec<CharacterSection>,
+    pub strengths: Vec<String>,
+    pub career_inclinations: Vec<String>,
+    pub relationship_style: String,
+    pub growth_advice: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DashaSystemResult {
+    pub system_name: String,
+    pub description: String,
+    pub total_years: f64,
+    pub mahadashas: Vec<DashaPeriod>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShadbalaEntry {
+    pub planet: String,
+    pub sthana_bala: f64,
+    pub dig_bala: f64,
+    pub kala_bala: f64,
+    pub chesta_bala: f64,
+    pub naisargika_bala: f64,
+    pub drik_bala: f64,
+    pub total_virupas: f64,
+    pub total_rupas: f64,
+    pub required_rupas: f64,
+    pub ratio: f64,
+    pub ishta_phala: f64,
+    pub kashta_phala: f64,
+    pub strength_label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AshtakavargaTable {
+    pub planet: String,
+    pub bindus: [u8; 12],
+    pub total: u16,
+    pub trikona_reduced: [u8; 12],
+    pub ekadhipatya_reduced: [u8; 12],
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AshtakavargaResult {
+    pub bav: Vec<AshtakavargaTable>,
+    pub sav: [u16; 12],
+    pub sav_total: u16,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct YogaItem {
+    pub name: String,
+    pub category: String,
+    pub present: bool,
+    pub strength: String,
+    pub planets: Vec<String>,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KpCuspEntry {
+    pub house: usize,
+    pub longitude: f64,
+    pub rashi_name: String,
+    pub dms: String,
+    pub sign_lord: String,
+    pub star_lord: String,
+    pub sub_lord: String,
+    pub sub_sub_lord: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KpPlanetEntry {
+    pub planet: String,
+    pub rashi_name: String,
+    pub dms: String,
+    pub bhava: usize,
+    pub sign_lord: String,
+    pub star_lord: String,
+    pub sub_lord: String,
+    pub sub_sub_lord: String,
+    pub significators: Vec<usize>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KpResult {
+    pub cusps: Vec<KpCuspEntry>,
+    pub planets: Vec<KpPlanetEntry>,
+    pub ruling_planets: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArudhaEntry {
+    pub code: String,
+    pub house_num: usize,
+    pub rashi: usize,
+    pub rashi_name: String,
+    pub house_from_lagna: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArgalaEntry {
+    pub argala_type: String,
+    pub argala_planets: Vec<String>,
+    pub virodha_planets: Vec<String>,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JaiminiResult {
+    pub atmakaraka: String,
+    pub karakamsa_rashi: usize,
+    pub karakamsa_rashi_name: String,
+    pub karakamsa_planets: Vec<String>,
+    pub arudhas: Vec<ArudhaEntry>,
+    pub argalas: Vec<ArgalaEntry>,
+    pub lagna_rashi_drishti: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpagrahaEntry {
+    pub name: String,
+    pub abbr: String,
+    pub longitude: f64,
+    pub rashi: usize,
+    pub rashi_name: String,
+    pub dms: String,
+    pub house: usize,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KootaScore {
+    pub name: String,
+    pub obtained: f64,
+    pub max: f64,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MatchRequest {
+    pub person_a: BirthData,
+    pub person_b: BirthData,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MatchResult {
+    pub person_a: ChartCalculationResponse,
+    pub person_b: ChartCalculationResponse,
+    pub kootas: Vec<KootaScore>,
+    pub total_score: f64,
+    pub max_score: f64,
+    pub verdict: String,
+    pub manglik_a: bool,
+    pub manglik_b: bool,
+    pub manglik_note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChartCalculationResponse {
+    pub birth_data: BirthData,
+    pub lagna: PlanetPosition,
+    pub planets: Vec<PlanetPosition>,
+    pub special_lagnas: Vec<SpecialLagna>,
+    pub panchanga: PanchangaInfo,
+    pub vargas: Vec<DivisionalChart>,
+    pub dashas: Vec<DashaSystemResult>,
+    pub shadbala: Vec<ShadbalaEntry>,
+    pub ashtakavarga: AshtakavargaResult,
+    pub yogas: Vec<YogaItem>,
+    pub kp: KpResult,
+    pub jaimini: JaiminiResult,
+    pub upagrahas: Vec<UpagrahaEntry>,
+    pub active_dasha_chain: ActiveDashaChain,
+    pub character: CharacterProfile,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TransitRequest {
+    pub birth_data: BirthData,
+    pub year: i32,
+    pub month: u32,
+    pub day: u32,
+    pub hour: u32,
+    pub minute: u32,
+    pub tz_offset: f64,
+    pub latitude: f64,
+    pub longitude: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TransitPlanet {
+    pub id: String,
+    pub name: String,
+    pub abbr: String,
+    pub rashi: usize,
+    pub rashi_name: String,
+    pub degree_in_rashi: f64,
+    pub dms: String,
+    pub nakshatra_name: String,
+    pub retrograde: bool,
+    pub house_from_lagna: usize,
+    pub house_from_moon: usize,
+    pub bav_bindus: u8,
+    pub sav_bindus: u16,
+    pub favorable: bool,
+    pub vedha_blocked: bool,
+    pub vedha_by: Option<String>,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChoghadiyaSlot {
+    pub name: String,
+    pub ruler: String,
+    pub quality: String,
+    pub auspicious: bool,
+    pub start: String,
+    pub end: String,
+    pub is_day: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HoraSlot {
+    pub hour_index: u8,
+    pub lord: String,
+    pub start: String,
+    pub end: String,
+    pub is_day: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TransitAndMuhurtaResponse {
+    pub transit_datetime: String,
+    pub panchanga: PanchangaInfo,
+    pub transit_lagna_rashi: usize,
+    pub transit_planets: Vec<TransitPlanet>,
+    pub sade_sati_status: String,
+    pub chandrashtama: bool,
+    pub tara_bala_name: String,
+    pub tara_bala_favorable: bool,
+    pub chandra_bala_house: usize,
+    pub chandra_bala_favorable: bool,
+    pub muhurta_score: u8,
+    pub choghadiya: Vec<ChoghadiyaSlot>,
+    pub horas: Vec<HoraSlot>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VarshaphalaRequest {
+    pub birth_data: BirthData,
+    pub target_year: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SahamEntry {
+    pub name: String,
+    pub sanskrit: String,
+    pub rashi: usize,
+    pub rashi_name: String,
+    pub degree_in_rashi: f64,
+    pub dms: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PanchavargeeyaEntry {
+    pub planet: String,
+    pub score: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VarshaphalaResponse {
+    pub target_year: i32,
+    pub age: i32,
+    pub solar_return_datetime: String,
+    pub lagna: PlanetPosition,
+    pub planets: Vec<PlanetPosition>,
+    pub muntha_rashi: usize,
+    pub muntha_rashi_name: String,
+    pub muntha_house: usize,
+    pub muntha_lord: String,
+    pub varsheshwara: String,
+    pub panchavargeeya_bala: Vec<PanchavargeeyaEntry>,
+    pub mudda_dasha: Vec<DashaPeriod>,
+    pub sahams: Vec<SahamEntry>,
+    pub varga_d1: DivisionalChart,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PredictionRequest {
+    pub birth_data: BirthData,
+    pub target_year: i32,
+    pub target_month: u32,
+    pub target_day: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HourlyPrediction {
+    pub hour_num: u8,
+    pub time_window: String,
+    pub is_day: bool,
+    pub hora_lord: String,
+    pub choghadiya: String,
+    pub score: u8,
+    pub rating: String,
+    pub prediction: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DailyPrediction {
+    pub date: String,
+    pub weekday: String,
+    pub tithi: String,
+    pub moon_nakshatra: String,
+    pub moon_rashi: String,
+    pub moon_house: usize,
+    pub sav_bindus: u16,
+    pub active_dasha: String,
+    pub score: u8,
+    pub summary: String,
+    pub career: String,
+    pub relationships: String,
+    pub health: String,
+    pub rahu_kaal: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MonthlyPrediction {
+    pub month: u32,
+    pub month_name: String,
+    pub active_dasha: String,
+    pub sun_house: usize,
+    pub jupiter_house: usize,
+    pub saturn_house: usize,
+    pub score: u8,
+    pub rating: String,
+    pub outlook: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct YearlyLifeEntry {
+    pub age: i32,
+    pub year: i32,
+    pub mahadasha: String,
+    pub antardasha: String,
+    pub jupiter_rashi: String,
+    pub jupiter_house: usize,
+    pub saturn_rashi: String,
+    pub saturn_house: usize,
+    pub muntha_rashi: String,
+    pub sade_sati: bool,
+    pub milestones: Vec<String>,
+    pub score: u8,
+    pub phase_label: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PredictionResponse {
+    pub person_name: String,
+    pub focus_date: String,
+    pub active_dasha: String,
+    pub panchanga: PanchangaInfo,
+    pub hourly: Vec<HourlyPrediction>,
+    pub daily_week: Vec<DailyPrediction>,
+    pub monthly: Vec<MonthlyPrediction>,
+    pub hundred_year: Vec<YearlyLifeEntry>,
+}

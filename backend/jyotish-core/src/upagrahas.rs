@@ -1,0 +1,95 @@
+use swisseph::{CalcFlags, Ephemeris, HouseSystem};
+
+use crate::constants::*;
+use crate::models::{PlanetPosition, UpagrahaEntry};
+
+pub fn compute_upagrahas(
+    eph: &Ephemeris,
+    jd_ut: f64,
+    tz_offset: f64,
+    lat: f64,
+    lon: f64,
+    sunrise_jd: f64,
+    sunset_jd: f64,
+    lagna: &PlanetPosition,
+    planets: &[PlanetPosition],
+) -> Vec<UpagrahaEntry> {
+    let sun_lon = planets[0].longitude;
+    let moon_lon = planets[1].longitude;
+    let rahu_lon = planets[7].longitude;
+
+    // 1. Five Aprakashita Grahas (Sun-derived)
+    let dhuma = normalize_deg(sun_lon + 133.333333);
+    let vyatipata = normalize_deg(360.0 - dhuma);
+    let parivesha = normalize_deg(vyatipata + 180.0);
+    let indrachapa = normalize_deg(360.0 - parivesha);
+    let upaketu = normalize_deg(indrachapa + 16.666667);
+
+    // 2. Gulika & Mandi (Saturn's 1/8th segment of day or night)
+    let local_jd = jd_ut + tz_offset / 24.0;
+    let mut wd = ((local_jd + 1.5).floor() as i64).rem_euclid(7) as usize;
+    if jd_ut < sunrise_jd {
+        wd = (wd + 6) % 7;
+    }
+    let is_day = jd_ut >= sunrise_jd && jd_ut <= sunset_jd;
+    // Saturn's 1-indexed segment for Sun..Sat: Day [7,6,5,4,3,2,1], Night [3,2,1,7,6,5,4]
+    let seg_idx = if is_day {
+        [7, 6, 5, 4, 3, 2, 1][wd] - 1
+    } else {
+        [3, 2, 1, 7, 6, 5, 4][wd] - 1
+    };
+    let (base_jd, dur) = if is_day {
+        (sunrise_jd, (sunset_jd - sunrise_jd).max(0.1))
+    } else if jd_ut > sunset_jd {
+        (sunset_jd, (sunrise_jd + 1.0 - sunset_jd).max(0.1))
+    } else {
+        (sunset_jd - 1.0, (sunrise_jd - (sunset_jd - 1.0)).max(0.1))
+    };
+    let gulika_jd = base_jd + (seg_idx as f64) * (dur / 8.0);
+    let mandi_jd = base_jd + (seg_idx as f64 + 0.5) * (dur / 8.0);
+
+    let asc_at = |t_jd: f64| -> f64 {
+        eph.houses_ex2(t_jd, CalcFlags::SIDEREAL, lat, lon, HouseSystem::WholeSign)
+            .map(|h| normalize_deg(h.ascmc.ascendant))
+            .unwrap_or(lagna.longitude)
+    };
+    let gulika_lon = asc_at(gulika_jd);
+    let mandi_lon = asc_at(mandi_jd);
+
+    // 3. Bhrigu Bindu (midpoint of Rahu and Moon)
+    let diff = normalize_deg(moon_lon - rahu_lon);
+    let bhrigu_bindu = normalize_deg(rahu_lon + diff / 2.0);
+
+    // 4. Yogi Point = Sun + Moon + 93°20'
+    let yogi_lon = normalize_deg(sun_lon + moon_lon + 93.333333);
+    let avayogi_lon = normalize_deg(yogi_lon + 186.666667);
+
+    let mk = |name: &str, abbr: &str, l: f64, note: &str| {
+        let r = (l / 30.0).floor() as usize % 12;
+        let deg = l % 30.0;
+        let house = ((r + 12 - lagna.rashi) % 12) + 1;
+        UpagrahaEntry {
+            name: name.to_string(),
+            abbr: abbr.to_string(),
+            longitude: l,
+            rashi: r,
+            rashi_name: RASHI_NAMES[r].to_string(),
+            dms: format_dms(deg),
+            house,
+            note: note.to_string(),
+        }
+    };
+
+    vec![
+        mk("Gulika", "Gk", gulika_lon, "Start of Saturn's segment (karmic/health sensitivity)"),
+        mk("Mandi", "Md", mandi_lon, "Midpoint of Saturn's segment (son of Saturn)"),
+        mk("Dhuma", "Dh", dhuma, "Sun + 133°20' (smoke/obstacles)"),
+        mk("Vyatipata", "Vy", vyatipata, "360° - Dhuma (sudden reversals)"),
+        mk("Parivesha", "Pv", parivesha, "Vyatipata + 180° (halo/enclosure)"),
+        mk("Indrachapa", "Ic", indrachapa, "360° - Parivesha (rainbow/hidden grace)"),
+        mk("Upaketu", "Uk", upaketu, "Indrachapa + 16°40' (detachment/endings)"),
+        mk("Bhrigu Bindu", "BB", bhrigu_bindu, "Midpoint of Rahu & Moon (destiny transit point)"),
+        mk("Yogi Point", "Yg", yogi_lon, "Sun + Moon + 93°20' (prosperity trigger)"),
+        mk("Avayogi Point", "Ay", avayogi_lon, "Yogi + 186°40' (obstacle trigger)"),
+    ]
+}

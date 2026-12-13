@@ -1,0 +1,7 @@
+node_modules/
+dist/
+backend/target/
+src-tauri/target/
+.DS_Store
+*.log
+.vercel/
