@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Globe, MapPin, Navigation } from "lucide-react";
 import {
   AtlasLocation,
@@ -41,20 +41,65 @@ export const LocationPicker: React.FC<Props> = ({
   const [atlas, setAtlas] = useState<AtlasLocation[]>([]);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const [onlineResults, setOnlineResults] = useState<AtlasLocation[] | null>(null);
+  const [liveResults, setLiveResults] = useState<AtlasLocation[]>([]);
   const [searchingOnline, setSearchingOnline] = useState(false);
-  const [onlineErr, setOnlineErr] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     loadFullAtlas().then(setAtlas);
   }, []);
 
   const offlineMatches = useMemo(
-    () => searchAtlasSync(atlas, query, 20),
+    () => searchAtlasSync(atlas, query, 12),
     [atlas, query]
   );
 
-  const displayedList = onlineResults ?? offlineMatches;
+  // Automatic debounced live search for small cities, villages & PIN codes (zero extra clicks!)
+  useEffect(() => {
+    const q = query.trim();
+    if (!open || q.length < 3) {
+      setLiveResults([]);
+      setSearchingOnline(false);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      abortRef.current?.abort();
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
+      setSearchingOnline(true);
+      try {
+        const res = await searchVillageOnline(q, ctrl.signal);
+        if (!ctrl.signal.aborted) {
+          setLiveResults(res);
+        }
+      } catch {
+        // offline or aborted — offline atlas still works
+      } finally {
+        if (!ctrl.signal.aborted) setSearchingOnline(false);
+      }
+    }, 320);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [query, open]);
+
+  // Merge offline + live village results (deduplicated)
+  const displayedList = useMemo(() => {
+    const merged: AtlasLocation[] = [...offlineMatches];
+    const seen = new Set(
+      offlineMatches.map((m) => `${m.name.toLowerCase()}|${m.lat.toFixed(1)}|${m.lon.toFixed(1)}`)
+    );
+    for (const lr of liveResults) {
+      const k = `${lr.name.toLowerCase()}|${lr.lat.toFixed(1)}|${lr.lon.toFixed(1)}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        merged.push(lr);
+      }
+    }
+    return merged.slice(0, 20);
+  }, [offlineMatches, liveResults]);
 
   const pickLocation = (loc: AtlasLocation) => {
     const tz = resolveTzForLocation(loc, year || 2000, month || 1, day || 1);
@@ -67,77 +112,40 @@ export const LocationPicker: React.FC<Props> = ({
       tzOffset: tz,
     });
     setOpen(false);
-    setOnlineResults(null);
-    setOnlineErr(null);
-  };
-
-  const handleOnlineLookup = async () => {
-    const q = (query || place).trim();
-    if (!q) return;
-    setSearchingOnline(true);
-    setOnlineErr(null);
-    try {
-      const res = await searchVillageOnline(q);
-      setOnlineResults(res);
-      if (res.length === 0) setOnlineErr("No matching location found online.");
-    } catch (e) {
-      setOnlineErr(String(e));
-    } finally {
-      setSearchingOnline(false);
-    }
+    setLiveResults([]);
   };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {/* Place Search Box */}
       <div className="form-field" style={{ position: "relative" }}>
-        <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 4 }}>
           <span>
-            Place of Birth ({atlas.length.toLocaleString()} Offline Global Locations · Auto-DST)
+            Place of Birth ({atlas.length.toLocaleString()} Offline + Live Global Village Atlas)
           </span>
           <span className="mono" style={{ fontSize: 10.5, color: "var(--accent)" }}>
             {formatCoordDms(latitude, true)} · {formatCoordDms(longitude, false)}
           </span>
         </label>
 
-        <div style={{ display: "flex", gap: 6 }}>
-          <input
-            value={open ? query : place}
-            onFocus={() => {
-              setQuery("");
-              setOnlineResults(null);
-              setOpen(true);
-            }}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setOnlineResults(null);
-              onChange({ place: e.target.value, latitude, longitude, altitude, tzOffset });
-              setOpen(true);
-            }}
-            placeholder="Search any city, town, or district worldwide (e.g. Asansol, Siliguri, Kashi, London)..."
-            style={{ flex: 1 }}
-          />
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => {
-              setOpen(true);
-              handleOnlineLookup();
-            }}
-            disabled={searchingOnline}
-            title="Search small villages or exact addresses online via OpenStreetMap"
-          >
-            <Globe size={13} /> {searchingOnline ? "..." : "Village Lookup"}
-          </button>
-        </div>
+        <input
+          value={open ? query : place}
+          onFocus={() => {
+            setQuery("");
+            setLiveResults([]);
+            setOpen(true);
+          }}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            onChange({ place: e.target.value, latitude, longitude, altitude, tzOffset });
+            setOpen(true);
+          }}
+          placeholder="Type any city, small town, village, or Indian PIN code (e.g. Raniganj, 713304, Bolpur)..."
+          style={{ width: "100%" }}
+        />
 
         {open && (
           <div className="city-dropdown">
-            {onlineErr && (
-              <div style={{ padding: "6px 10px", fontSize: 11.5, color: "var(--danger)" }}>
-                {onlineErr}
-              </div>
-            )}
             {displayedList.map((c, idx) => (
               <div
                 key={`${c.name}-${c.state}-${c.lat}-${idx}`}
@@ -145,21 +153,27 @@ export const LocationPicker: React.FC<Props> = ({
                 onClick={() => pickLocation(c)}
               >
                 <span>
-                  <MapPin size={11} style={{ marginRight: 4, verticalAlign: "middle" }} />
+                  {c.source === "live" ? (
+                    <Globe size={11} style={{ marginRight: 4, verticalAlign: "middle", color: "var(--accent-2)" }} />
+                  ) : (
+                    <MapPin size={11} style={{ marginRight: 4, verticalAlign: "middle" }} />
+                  )}
                   <strong>{c.name}</strong>
                   {c.state ? `, ${c.state}` : ""}
                   {c.country ? `, ${c.country}` : ""}
                 </span>
                 <span className="mono" style={{ color: "var(--text-muted)", fontSize: 11 }}>
-                  {c.lat.toFixed(3)}°, {c.lon.toFixed(3)}° · {c.alt}m
+                  {c.lat.toFixed(3)}°, {c.lon.toFixed(3)}°{c.alt ? ` · ${c.alt}m` : ""}
                 </span>
               </div>
             ))}
-            {displayedList.length === 0 && !onlineErr && (
+
+            {displayedList.length === 0 && !searchingOnline && (
               <div style={{ padding: "8px 10px", fontSize: 12, color: "var(--text-muted)" }}>
-                Not in offline 30,000+ atlas — click <strong>Village Lookup</strong> or enter Latitude &amp; Longitude manually below.
+                Type at least 3 letters to search millions of villages worldwide, or enter Latitude &amp; Longitude manually below.
               </div>
             )}
+
             <div
               style={{
                 padding: "5px 10px",
@@ -170,7 +184,9 @@ export const LocationPicker: React.FC<Props> = ({
               }}
             >
               <span style={{ color: "var(--text-muted)" }}>
-                {onlineResults ? "Online OSM results" : `Showing top ${displayedList.length} of ${atlas.length.toLocaleString()} offline places`}
+                {searchingOnline
+                  ? "Searching live villages & small towns..."
+                  : `${offlineMatches.length} offline + ${liveResults.length} live village matches`}
               </span>
               <span
                 style={{ color: "var(--accent)", cursor: "pointer", fontWeight: 600 }}

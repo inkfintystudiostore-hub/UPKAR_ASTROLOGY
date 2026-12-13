@@ -8,11 +8,11 @@ export interface AtlasLocation {
   lon: number;
   alt: number;
   iana: string;
-  /** Lowercased search key cached for <2ms filtering over 30,000+ cities */
+  source?: "offline" | "live";
+  /** Lowercased search key cached for <3ms filtering */
   _key?: string;
 }
 
-// Compact tuple in public/atlas.json: [name, state, country, lat, lon, alt, iana]
 type RawAtlasTuple = [string, string, string, number, number, number, string];
 
 let atlasCache: AtlasLocation[] | null = null;
@@ -27,6 +27,7 @@ function fallbackList(): AtlasLocation[] {
     lon: c.lon,
     alt: 0,
     iana: c.iana || "Asia/Kolkata",
+    source: "offline",
     _key: `${c.name} ${c.state} ${c.country}`.toLowerCase(),
   }));
 }
@@ -47,6 +48,7 @@ export async function loadFullAtlas(): Promise<AtlasLocation[]> {
           lon,
           alt,
           iana,
+          source: "offline",
           _key: `${name} ${state} ${country}`.toLowerCase(),
         }));
         atlasCache = parsed;
@@ -61,18 +63,13 @@ export async function loadFullAtlas(): Promise<AtlasLocation[]> {
   return atlasPromise;
 }
 
-export function getAtlasCount(): number {
-  return atlasCache ? atlasCache.length : OFFLINE_CITIES.length;
-}
-
 export function searchAtlasSync(
   list: AtlasLocation[],
   query: string,
-  limit = 20
+  limit = 15
 ): AtlasLocation[] {
   const q = query.trim().toLowerCase();
   if (!q) {
-    // Show top Indian + global cities by default
     const indiaTop = list.filter((c) => c.country === "India").slice(0, 8);
     const worldTop = list.filter((c) => c.country !== "India").slice(0, 6);
     return [...indiaTop, ...worldTop].slice(0, limit);
@@ -105,44 +102,114 @@ export function searchAtlasSync(
   return [...startsWith, ...contains].slice(0, limit);
 }
 
-/** Optional live OpenStreetMap Nominatim lookup for small villages not in cities15000 */
-export async function searchVillageOnline(query: string): Promise<AtlasLocation[]> {
+/**
+ * Free, zero-key live village & small-town geocoder:
+ * 1. Open-Meteo Geocoding API (millions of villages worldwide, returns exact elevation & IANA timezone!)
+ * 2. Photon (Komoot OpenStreetMap) fallback for rural Indian gram panchayats, post offices & PIN codes
+ */
+export async function searchVillageOnline(
+  query: string,
+  signal?: AbortSignal
+): Promise<AtlasLocation[]> {
   const q = query.trim();
-  if (!q) return [];
-  const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=8&q=${encodeURIComponent(q)}`;
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
-  if (!res.ok) throw new Error(`Online lookup failed (${res.status})`);
-  const items = (await res.json()) as Array<{
-    display_name: string;
-    lat: string;
-    lon: string;
-    address?: {
-      city?: string;
-      town?: string;
-      village?: string;
-      state?: string;
-      country?: string;
-      country_code?: string;
-    };
-  }>;
+  if (q.length < 2) return [];
 
-  return items.map((it) => {
-    const addr = it.address || {};
-    const name = addr.village || addr.town || addr.city || it.display_name.split(",")[0];
-    const state = addr.state || "";
-    const country = addr.country || "";
-    const lat = Number(parseFloat(it.lat).toFixed(4));
-    const lon = Number(parseFloat(it.lon).toFixed(4));
-    const iana = addr.country_code === "in" ? "Asia/Kolkata" : "";
-    return { name, state, country, lat, lon, alt: 0, iana };
-  });
+  const results: AtlasLocation[] = [];
+  const seen = new Set<string>();
+
+  const pushUnique = (loc: AtlasLocation) => {
+    const k = `${loc.name.toLowerCase()}|${loc.lat.toFixed(2)}|${loc.lon.toFixed(2)}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      results.push(loc);
+    }
+  };
+
+  // 1. Open-Meteo Geocoding (fast, CORS-friendly, includes elevation + IANA timezone)
+  try {
+    const omUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=10&language=en&format=json`;
+    const res = await fetch(omUrl, { signal });
+    if (res.ok) {
+      const data = (await res.json()) as {
+        results?: Array<{
+          name: string;
+          admin1?: string;
+          admin2?: string;
+          country?: string;
+          latitude: number;
+          longitude: number;
+          elevation?: number;
+          timezone?: string;
+        }>;
+      };
+      for (const r of data.results || []) {
+        pushUnique({
+          name: r.name,
+          state: r.admin1 || r.admin2 || "",
+          country: r.country || "",
+          lat: Number(r.latitude.toFixed(4)),
+          lon: Number(r.longitude.toFixed(4)),
+          alt: Math.round(r.elevation ?? 0),
+          iana: r.timezone || "",
+          source: "live",
+        });
+      }
+    }
+  } catch {
+    // fallback to Photon below
+  }
+
+  // 2. Photon (OpenStreetMap) for tiny rural villages, localities & Indian PIN codes
+  if (results.length < 6) {
+    try {
+      const phUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8`;
+      const res = await fetch(phUrl, { signal });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          features?: Array<{
+            geometry: { coordinates: [number, number] };
+            properties: {
+              name?: string;
+              city?: string;
+              county?: string;
+              state?: string;
+              country?: string;
+              countrycode?: string;
+              postcode?: string;
+            };
+          }>;
+        };
+        for (const f of data.features || []) {
+          const [lon, lat] = f.geometry.coordinates;
+          const p = f.properties;
+          const name = p.name || p.city || p.postcode || q;
+          const state = [p.county, p.state].filter(Boolean).join(", ");
+          const cc = (p.countrycode || "").toUpperCase();
+          pushUnique({
+            name,
+            state,
+            country: p.country || cc,
+            lat: Number(lat.toFixed(4)),
+            lon: Number(lon.toFixed(4)),
+            alt: 0,
+            iana: cc === "IN" ? "Asia/Kolkata" : "",
+            source: "live",
+          });
+        }
+      }
+    } catch {
+      // ignore offline errors cleanly
+    }
+  }
+
+  return results.slice(0, 12);
 }
 
 export function resolveTzForLocation(loc: AtlasLocation, year: number, month: number, day: number): number {
   if (loc.iana) {
     return getAutoTzOffset(loc.iana, Math.round((loc.lon / 15) * 2) / 2, year, month, day);
   }
-  // Rough longitude-based timezone fallback (rounded to nearest 0.5 hr)
+  if (loc.country === "India") return 5.5;
   return Math.round((loc.lon / 15) * 2) / 2;
 }
 
