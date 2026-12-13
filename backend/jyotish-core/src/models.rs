@@ -350,6 +350,34 @@ pub struct MatchRequest {
     pub person_b: BirthData,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ManglikReport {
+    pub from_lagna: bool,
+    pub from_moon: bool,
+    pub from_venus: bool,
+    pub mars_house_lagna: usize,
+    pub mars_house_moon: usize,
+    pub mars_house_venus: usize,
+    pub severity: String,
+    pub cancelled: bool,
+    pub cancellation_reasons: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct DoshaCheck {
+    pub name: String,
+    pub present: bool,
+    pub cancelled: bool,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct SynastryInsight {
+    pub category: String,
+    pub status: String,
+    pub detail: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MatchResult {
     pub person_a: ChartCalculationResponse,
@@ -361,6 +389,16 @@ pub struct MatchResult {
     pub manglik_a: bool,
     pub manglik_b: bool,
     pub manglik_note: String,
+    #[serde(default)]
+    pub manglik_report_a: ManglikReport,
+    #[serde(default)]
+    pub manglik_report_b: ManglikReport,
+    #[serde(default)]
+    pub dosha_checks: Vec<DoshaCheck>,
+    #[serde(default)]
+    pub synastry_insights: Vec<SynastryInsight>,
+    #[serde(default)]
+    pub synastry_score: u8,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -304,6 +304,31 @@ export interface KootaScore {
   note: string;
 }
 
+export interface ManglikReport {
+  from_lagna: boolean;
+  from_moon: boolean;
+  from_venus: boolean;
+  mars_house_lagna: number;
+  mars_house_moon: number;
+  mars_house_venus: number;
+  severity: string;
+  cancelled: boolean;
+  cancellation_reasons: string[];
+}
+
+export interface DoshaCheck {
+  name: string;
+  present: boolean;
+  cancelled: boolean;
+  detail: string;
+}
+
+export interface SynastryInsight {
+  category: string;
+  status: string;
+  detail: string;
+}
+
 export interface MatchResult {
   person_a: ChartCalculationResponse;
   person_b: ChartCalculationResponse;
@@ -314,6 +339,11 @@ export interface MatchResult {
   manglik_a: boolean;
   manglik_b: boolean;
   manglik_note: string;
+  manglik_report_a?: ManglikReport;
+  manglik_report_b?: ManglikReport;
+  dosha_checks?: DoshaCheck[];
+  synastry_insights?: SynastryInsight[];
+  synastry_score?: number;
 }
 
 export interface ChartCalculationResponse {
