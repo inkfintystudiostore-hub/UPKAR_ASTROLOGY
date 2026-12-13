@@ -499,6 +499,9 @@ pub struct PredictionRequest {
     pub target_year: i32,
     pub target_month: u32,
     pub target_day: u32,
+    /// Optional dasha year length in days: 365.2425 (Gregorian), 365.25636 (Sidereal), or 360.0 (Savana)
+    #[serde(default)]
+    pub dasha_year_days: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -591,6 +594,16 @@ pub struct MonthlyPrediction {
     pub domains: DomainScores,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ScoreBreakdown {
+    pub base: i32,
+    pub dasha: i32,
+    pub transits: i32,
+    pub ashtakavarga: i32,
+    pub varshaphala: i32,
+    pub yogas_confluence: i32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct YearlyLifeEntry {
     pub age: i32,
@@ -608,6 +621,36 @@ pub struct YearlyLifeEntry {
     pub phase_label: String,
     pub summary: String,
     pub domains: DomainScores,
+    #[serde(default)]
+    pub score_min: u8,
+    #[serde(default)]
+    pub score_max: u8,
+    #[serde(default)]
+    pub breakdown: ScoreBreakdown,
+    #[serde(default)]
+    pub antardashas: Vec<String>,
+    #[serde(default)]
+    pub rahu_rashi: String,
+    #[serde(default)]
+    pub rahu_house: usize,
+    #[serde(default)]
+    pub varsha_lagna: String,
+    #[serde(default)]
+    pub muntha_house: usize,
+    #[serde(default)]
+    pub muntha_lord: String,
+    #[serde(default)]
+    pub dhaiya: bool,
+    #[serde(default)]
+    pub double_transit_houses: Vec<usize>,
+    #[serde(default)]
+    pub vedha_notes: Vec<String>,
+    #[serde(default)]
+    pub yogini_dasha: String,
+    #[serde(default)]
+    pub chara_dasha: String,
+    #[serde(default)]
+    pub confluence_score: u8,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

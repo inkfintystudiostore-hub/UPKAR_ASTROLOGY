@@ -221,6 +221,7 @@ mod tests {
             target_year: 2026,
             target_month: 12,
             target_day: 13,
+            dasha_year_days: None,
         };
         let p = calculate_predictions(&req).expect("predictions failed");
         assert_eq!(p.hourly.len(), 24);
@@ -348,6 +349,7 @@ mod tests {
             target_year: 2026,
             target_month: 12,
             target_day: 13,
+            dasha_year_days: None,
         })
         .unwrap();
         for d in &pred.daily_week {

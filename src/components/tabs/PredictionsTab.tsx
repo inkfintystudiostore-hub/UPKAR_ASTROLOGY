@@ -83,22 +83,58 @@ function DomainBifurcationGrid({ domains, compact = false }: { domains: DomainSc
   );
 }
 
+type ChartMetric = "overall" | "career" | "wealth" | "love" | "health" | "home" | "spiritual";
+
+const MD_BAND_COLORS: Record<string, string> = {
+  Sun: "rgba(245, 158, 11, 0.11)",
+  Moon: "rgba(96, 165, 250, 0.11)",
+  Mars: "rgba(239, 68, 68, 0.10)",
+  Mercury: "rgba(16, 185, 129, 0.10)",
+  Jupiter: "rgba(234, 179, 8, 0.12)",
+  Venus: "rgba(236, 72, 153, 0.10)",
+  Saturn: "rgba(99, 102, 241, 0.12)",
+  Rahu: "rgba(139, 92, 246, 0.11)",
+  Ketu: "rgba(148, 163, 184, 0.12)",
+};
+
+function computeExactAge(birth: BirthData, ref: Date): number {
+  let age = ref.getFullYear() - birth.year;
+  const m = ref.getMonth() + 1;
+  const d = ref.getDate();
+  if (m < birth.month || (m === birth.month && d < birth.day)) {
+    age -= 1;
+  }
+  return Math.max(0, Math.min(100, age));
+}
+
+function getMetricScore(yr: YearlyLifeEntry, metric: ChartMetric): number {
+  if (metric === "overall") return yr.score;
+  return yr.domains?.[metric] ?? yr.score;
+}
+
+function fmtSigned(n: number): string {
+  return n >= 0 ? `+${n}` : `${n}`;
+}
+
 export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePerson }) => {
   const [sub, setSub] = useState<"100yr" | "turning" | "calendar" | "monthly" | "daily" | "hourly">("100yr");
   const now = new Date();
   const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const [focusDate, setFocusDate] = useState(localToday);
+  const [dashaYearDays, setDashaYearDays] = useState<number>(365.2425);
   const [nameDraft, setNameDraft] = useState(birth.name);
   const [data, setData] = useState<PredictionResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [selectedAge, setSelectedAge] = useState<number>(() => Math.max(0, Math.min(100, now.getFullYear() - birth.year)));
-  const [yearFilter, setYearFilter] = useState<"all" | "peak" | "sadesati">("all");
+  const currentAge = computeExactAge(birth, now);
+  const [selectedAge, setSelectedAge] = useState<number>(() => computeExactAge(birth, now));
+  const [yearFilter, setYearFilter] = useState<"all" | "peak" | "sadesati" | "dhaiya" | "double">("all");
+  const [chartMetric, setChartMetric] = useState<ChartMetric>("overall");
   const [selectedCalDay, setSelectedCalDay] = useState<CalendarDayScore | null>(null);
 
   useEffect(() => {
     setNameDraft(birth.name);
-    setSelectedAge(Math.max(0, Math.min(100, now.getFullYear() - birth.year)));
+    setSelectedAge(computeExactAge(birth, new Date()));
   }, [birth]);
 
   const load = async () => {
@@ -107,7 +143,7 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
     setLoading(true);
     setErr(null);
     try {
-      const res = await calculatePredictions(birth, y, m, d);
+      const res = await calculatePredictions(birth, y, m, d, dashaYearDays);
       setData(res);
       setSelectedCalDay(res.month_calendar.find((c) => c.date === res.focus_date) || res.month_calendar[0] || null);
     } catch (e) {
@@ -119,16 +155,32 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
 
   useEffect(() => {
     load();
-  }, [birth, focusDate]);
+  }, [birth, focusDate, dashaYearDays]);
 
   const selectedYearEntry: YearlyLifeEntry | undefined =
     data?.hundred_year[selectedAge] || data?.hundred_year[0];
 
   const filteredYears = (data?.hundred_year || []).filter((y) => {
-    if (yearFilter === "peak") return y.score >= 76;
+    if (yearFilter === "peak") return getMetricScore(y, chartMetric) >= 76;
     if (yearFilter === "sadesati") return y.sade_sati;
+    if (yearFilter === "dhaiya") return Boolean(y.dhaiya);
+    if (yearFilter === "double")
+      return Boolean(y.double_transit_houses?.some((h) => [1, 5, 7, 9, 10, 11].includes(h)));
     return true;
   });
+
+  // Group contiguous Mahadasha spans for background bands on the 100-year chart
+  const mdBands: { lord: string; startAge: number; endAge: number }[] = [];
+  if (data?.hundred_year) {
+    for (const yr of data.hundred_year) {
+      const last = mdBands[mdBands.length - 1];
+      if (last && last.lord === yr.mahadasha) {
+        last.endAge = yr.age;
+      } else {
+        mdBands.push({ lord: yr.mahadasha, startAge: yr.age, endAge: yr.age });
+      }
+    }
+  }
 
   return (
     <div>
@@ -164,6 +216,16 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
               Forecast Date:
             </label>
             <input type="date" value={focusDate} onChange={(e) => setFocusDate(e.target.value)} />
+            <select
+              value={String(dashaYearDays)}
+              onChange={(e) => setDashaYearDays(Number(e.target.value))}
+              title="Dasha Year Length Convention"
+              style={{ fontSize: 11.5 }}
+            >
+              <option value="365.2425">Dasha Yr: 365.24d (Gregorian)</option>
+              <option value="365.25636">Dasha Yr: 365.26d (Sidereal)</option>
+              <option value="360">Dasha Yr: 360d (Savana)</option>
+            </select>
             <button className="btn btn-sm" onClick={load} disabled={loading}>
               {loading ? "Updating..." : "Refresh"}
             </button>
@@ -225,19 +287,71 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
       {sub === "100yr" && data && (
         <div>
           <div className="card" style={{ marginBottom: 12 }}>
-            <div className="card-header">
+            <div className="card-header" style={{ flexWrap: "wrap", gap: 8 }}>
               <span>
                 100-Year Astrological Life Chart — <strong>{data.person_name}</strong> ({birth.year}–{birth.year + 100})
               </span>
-              <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 400 }}>
-                Click any bar (Age 0–100) to inspect · Red dots = Sade Sati
-              </span>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
+                {(
+                  [
+                    ["overall", "Overall"],
+                    ["career", "Career"],
+                    ["wealth", "Wealth"],
+                    ["love", "Love"],
+                    ["health", "Health"],
+                    ["home", "Home"],
+                    ["spiritual", "Spiritual"],
+                  ] as [ChartMetric, string][]
+                ).map(([mKey, mLabel]) => (
+                  <button
+                    key={mKey}
+                    className={`btn btn-sm ${chartMetric === mKey ? "btn-active" : ""}`}
+                    style={{ padding: "2px 7px", fontSize: 11 }}
+                    onClick={() => setChartMetric(mKey)}
+                  >
+                    {mLabel}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="card-body" style={{ overflowX: "auto" }}>
-              <svg viewBox="0 0 1030 190" width="100%" style={{ minWidth: 760, display: "block" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>
+                <span>Shaded bands = Mahadasha chapters</span>
+                <span><span style={{ color: "var(--danger)" }}>●</span> Sade Sati</span>
+                <span><span style={{ color: "var(--warning)" }}>●</span> Dhaiya / Ashtama</span>
+                <span><span style={{ color: "var(--accent)" }}>◆</span> Double Transit</span>
+                <span>Whiskers = Q1–Q4 range</span>
+                <span>Click any bar (Age 0–100) to inspect</span>
+              </div>
+              <svg viewBox="0 0 1030 218" width="100%" style={{ minWidth: 780, display: "block" }}>
+                {/* Mahadasha Chapter Background Bands */}
+                {mdBands.map((band) => {
+                  const bx = 27 + band.startAge * 9.85;
+                  const bw = (band.endAge - band.startAge + 1) * 9.85;
+                  const fill = MD_BAND_COLORS[band.lord] || "rgba(148,163,184,0.08)";
+                  return (
+                    <g key={`${band.lord}-${band.startAge}`}>
+                      <rect x={bx} y={18} width={bw} height={149} fill={fill} />
+                      <line x1={bx} y1={18} x2={bx} y2={167} stroke="var(--border)" strokeWidth="0.7" opacity="0.7" />
+                      {bw >= 26 && (
+                        <text
+                          x={bx + bw / 2}
+                          y={12}
+                          textAnchor="middle"
+                          fontSize="8.8"
+                          fontWeight="700"
+                          fill="var(--text-secondary)"
+                        >
+                          {band.lord} MD
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+
                 {/* Guide lines */}
                 {[25, 50, 75, 100].map((v) => {
-                  const y = 155 - v * 1.3;
+                  const y = 167 - v * 1.3;
                   return (
                     <g key={v}>
                       <line x1="25" y1={y} x2="1025" y2={y} stroke="var(--border)" strokeDasharray="3 3" />
@@ -248,11 +362,31 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
                   );
                 })}
 
+                {/* Current Age Marker */}
+                {(() => {
+                  const cx = 28 + currentAge * 9.85 + 3.6;
+                  return (
+                    <g>
+                      <line x1={cx} y1={18} x2={cx} y2={167} stroke="var(--accent)" strokeWidth="1.2" strokeDasharray="2 2" />
+                      <text x={cx} y={208} textAnchor="middle" fontSize="8.5" fontWeight="700" fill="var(--accent)">
+                        NOW ({currentAge}y)
+                      </text>
+                    </g>
+                  );
+                })()}
+
                 {data.hundred_year.map((yr) => {
                   const x = 28 + yr.age * 9.85;
-                  const h = yr.score * 1.3;
-                  const y = 155 - h;
+                  const val = getMetricScore(yr, chartMetric);
+                  const h = val * 1.3;
+                  const y = 167 - h;
                   const isSel = yr.age === selectedAge;
+                  const hasKeyDT = Boolean(yr.double_transit_houses?.some((dh) => [1, 5, 7, 9, 10, 11].includes(dh)));
+                  const showWhisker =
+                    chartMetric === "overall" &&
+                    yr.score_min != null &&
+                    yr.score_max != null &&
+                    yr.score_max - yr.score_min >= 6;
                   return (
                     <g
                       key={yr.age}
@@ -265,18 +399,43 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
                         width={isSel ? 8.2 : 7.2}
                         height={h}
                         rx="1.5"
-                        fill={scoreColor(yr.score)}
-                        opacity={isSel ? 1 : 0.78}
+                        fill={scoreColor(val)}
+                        opacity={isSel ? 1 : 0.8}
                         stroke={isSel ? "var(--text-primary)" : "none"}
                         strokeWidth={isSel ? 1.5 : 0}
                       >
-                        <title>{`Age ${yr.age} (${yr.year}) · Score ${yr.score}/100 · ${yr.mahadasha}/${yr.antardasha}${yr.sade_sati ? " · Sade Sati" : ""}`}</title>
+                        <title>{`Age ${yr.age} (${yr.year}) · ${chartMetric.toUpperCase()} ${val}/100${
+                          yr.score_min != null && yr.score_max != null && chartMetric === "overall"
+                            ? ` (Q1–Q4: ${yr.score_min}–${yr.score_max})`
+                            : ""
+                        } · ${yr.mahadasha}/${yr.antardashas?.join("→") || yr.antardasha}${
+                          yr.sade_sati ? " · Sade Sati" : yr.dhaiya ? " · Dhaiya/Ashtama" : ""
+                        }${hasKeyDT ? " · Double Transit" : ""}`}</title>
                       </rect>
-                      {yr.sade_sati && (
-                        <circle cx={x + 3.6} cy={162} r="2.2" fill="var(--danger)" />
+                      {showWhisker && (
+                        <line
+                          x1={x + 3.6}
+                          y1={167 - yr.score_max! * 1.3}
+                          x2={x + 3.6}
+                          y2={167 - yr.score_min! * 1.3}
+                          stroke="var(--text-primary)"
+                          strokeWidth="1"
+                          opacity="0.45"
+                        />
+                      )}
+                      {yr.sade_sati ? (
+                        <circle cx={x + 3.6} cy={174} r="2.2" fill="var(--danger)" />
+                      ) : yr.dhaiya ? (
+                        <circle cx={x + 3.6} cy={174} r="2.0" fill="var(--warning)" />
+                      ) : null}
+                      {hasKeyDT && (
+                        <polygon
+                          points={`${x + 3.6},178 ${x + 5.8},180.5 ${x + 3.6},183 ${x + 1.4},180.5`}
+                          fill="var(--accent)"
+                        />
                       )}
                       {yr.age % 10 === 0 && (
-                        <text x={x + 3} y={178} textAnchor="middle" fontSize="9.5" fill="var(--text-secondary)" fontWeight="600">
+                        <text x={x + 3} y={196} textAnchor="middle" fontSize="9.5" fill="var(--text-secondary)" fontWeight="600">
                           {yr.age}y ({yr.year})
                         </text>
                       )}
@@ -290,53 +449,131 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
           {/* Selected Year Detail Card */}
           {selectedYearEntry && (
             <div className="card" style={{ marginBottom: 12, borderLeft: `4px solid ${scoreColor(selectedYearEntry.score)}` }}>
-              <div className="card-header">
+              <div className="card-header" style={{ flexWrap: "wrap", gap: 6 }}>
                 <span>
                   {data.person_name} — Age {selectedYearEntry.age} ({selectedYearEntry.year}) · {selectedYearEntry.phase_label}
                 </span>
-                <span className={scoreBadge(selectedYearEntry.score)}>Score: {selectedYearEntry.score} / 100</span>
+                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  {selectedYearEntry.score_min != null && selectedYearEntry.score_max != null && (
+                    <span className="badge badge-neutral" title="Quarterly Q1–Q4 Score Range">
+                      Q1–Q4 Range: {selectedYearEntry.score_min}–{selectedYearEntry.score_max}
+                    </span>
+                  )}
+                  {selectedYearEntry.confluence_score != null && (
+                    <span className="badge badge-own" title="Vimshottari + Yogini + Chara Dasha agreement">
+                      Confluence: {selectedYearEntry.confluence_score}%
+                    </span>
+                  )}
+                  <span className={scoreBadge(selectedYearEntry.score)}>Score: {selectedYearEntry.score} / 100</span>
+                </div>
               </div>
               <div className="card-body">
                 <p style={{ marginBottom: 10, fontSize: 13 }}>{selectedYearEntry.summary}</p>
+
+                {/* Score Breakdown Bar */}
+                {selectedYearEntry.breakdown && (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: 8,
+                      padding: "7px 10px",
+                      marginBottom: 10,
+                      borderRadius: 6,
+                      background: "var(--bg-surface-2)",
+                      border: "1px solid var(--border)",
+                      fontSize: 11.5,
+                    }}
+                  >
+                    <strong style={{ color: "var(--text-secondary)" }}>Score Breakdown:</strong>
+                    <span className="mono">Base {selectedYearEntry.breakdown.base}</span>
+                    <span className="mono" style={{ color: selectedYearEntry.breakdown.dasha >= 0 ? "var(--success)" : "var(--danger)" }}>
+                      Dasha {fmtSigned(selectedYearEntry.breakdown.dasha)}
+                    </span>
+                    <span className="mono" style={{ color: selectedYearEntry.breakdown.transits >= 0 ? "var(--success)" : "var(--danger)" }}>
+                      Transits {fmtSigned(selectedYearEntry.breakdown.transits)}
+                    </span>
+                    <span className="mono" style={{ color: selectedYearEntry.breakdown.ashtakavarga >= 0 ? "var(--success)" : "var(--danger)" }}>
+                      Ashtakavarga {fmtSigned(selectedYearEntry.breakdown.ashtakavarga)}
+                    </span>
+                    <span className="mono" style={{ color: selectedYearEntry.breakdown.varshaphala >= 0 ? "var(--success)" : "var(--danger)" }}>
+                      Varshaphala {fmtSigned(selectedYearEntry.breakdown.varshaphala)}
+                    </span>
+                    <span className="mono" style={{ color: selectedYearEntry.breakdown.yogas_confluence >= 0 ? "var(--success)" : "var(--danger)" }}>
+                      Confluence {fmtSigned(selectedYearEntry.breakdown.yogas_confluence)}
+                    </span>
+                  </div>
+                )}
+
                 {selectedYearEntry.domains && (
                   <div style={{ marginBottom: 10 }}>
                     <DomainBifurcationGrid domains={selectedYearEntry.domains} />
                   </div>
                 )}
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: selectedYearEntry.vedha_notes?.length ? 8 : 0 }}>
                   <span className="badge badge-accent">
-                    Dasha: {selectedYearEntry.mahadasha} / {selectedYearEntry.antardasha}
+                    Vimshottari: {selectedYearEntry.mahadasha} /{" "}
+                    {selectedYearEntry.antardashas && selectedYearEntry.antardashas.length > 1
+                      ? selectedYearEntry.antardashas.join(" → ")
+                      : selectedYearEntry.antardasha}
                   </span>
+                  {selectedYearEntry.yogini_dasha && (
+                    <span className="badge badge-neutral">Yogini: {selectedYearEntry.yogini_dasha}</span>
+                  )}
+                  {selectedYearEntry.chara_dasha && (
+                    <span className="badge badge-neutral">Chara: {selectedYearEntry.chara_dasha}</span>
+                  )}
                   <span className="badge badge-own">
-                    Jupiter: {selectedYearEntry.jupiter_rashi} (H{selectedYearEntry.jupiter_house} from Moon)
+                    Jupiter: {selectedYearEntry.jupiter_rashi} (H{selectedYearEntry.jupiter_house} Moon)
                   </span>
                   <span className="badge badge-neutral">
-                    Saturn: {selectedYearEntry.saturn_rashi} (H{selectedYearEntry.saturn_house} from Moon)
+                    Saturn: {selectedYearEntry.saturn_rashi} (H{selectedYearEntry.saturn_house} Moon)
                   </span>
-                  <span className="badge badge-neutral">Muntha: {selectedYearEntry.muntha_rashi}</span>
+                  {selectedYearEntry.rahu_rashi && (
+                    <span className="badge badge-neutral">
+                      Rahu: {selectedYearEntry.rahu_rashi} (H{selectedYearEntry.rahu_house} Moon)
+                    </span>
+                  )}
+                  <span className="badge badge-neutral">
+                    Varsha Lagna: {selectedYearEntry.varsha_lagna || "—"} · Muntha: {selectedYearEntry.muntha_rashi}
+                    {selectedYearEntry.muntha_house ? ` (H${selectedYearEntry.muntha_house}, Lord ${selectedYearEntry.muntha_lord})` : ""}
+                  </span>
                   {selectedYearEntry.milestones.map((m) => (
                     <span key={m} className="badge badge-warn">
                       {m}
                     </span>
                   ))}
                 </div>
+
+                {selectedYearEntry.vedha_notes && selectedYearEntry.vedha_notes.length > 0 && (
+                  <div style={{ fontSize: 11.5, color: "var(--warning)" }}>
+                    <strong>Gochara Vedha (Obstruction):</strong> {selectedYearEntry.vedha_notes.join(" · ")}
+                  </div>
+                )}
               </div>
             </div>
           )}
 
           {/* Full 100-Year Table */}
           <div className="card">
-            <div className="card-header">
+            <div className="card-header" style={{ flexWrap: "wrap", gap: 6 }}>
               <span>Year-by-Year 100-Year Ledger ({filteredYears.length} years)</span>
-              <div style={{ display: "flex", gap: 6 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                 <button className={`btn btn-sm ${yearFilter === "all" ? "btn-active" : ""}`} onClick={() => setYearFilter("all")}>
                   All 101 Years
                 </button>
                 <button className={`btn btn-sm ${yearFilter === "peak" ? "btn-active" : ""}`} onClick={() => setYearFilter("peak")}>
-                  Golden Peak Years
+                  Golden Peak
                 </button>
                 <button className={`btn btn-sm ${yearFilter === "sadesati" ? "btn-active" : ""}`} onClick={() => setYearFilter("sadesati")}>
-                  Sade Sati Years
+                  Sade Sati
+                </button>
+                <button className={`btn btn-sm ${yearFilter === "dhaiya" ? "btn-active" : ""}`} onClick={() => setYearFilter("dhaiya")}>
+                  Dhaiya / Ashtama
+                </button>
+                <button className={`btn btn-sm ${yearFilter === "double" ? "btn-active" : ""}`} onClick={() => setYearFilter("double")}>
+                  Double Transit
                 </button>
               </div>
             </div>
@@ -346,43 +583,61 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
                   <tr>
                     <th>Age</th>
                     <th>Year</th>
-                    <th>MD / AD</th>
+                    <th>MD / AD(s)</th>
                     <th>Jupiter</th>
                     <th>Saturn</th>
-                    <th>Muntha</th>
+                    <th>Rahu</th>
+                    <th>Varsha / Muntha</th>
                     <th>Score</th>
                     <th>Phase &amp; Cycles</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredYears.map((yr) => (
-                    <tr
-                      key={yr.age}
-                      style={{
-                        cursor: "pointer",
-                        background: yr.age === selectedAge ? "var(--accent-soft)" : undefined,
-                      }}
-                      onClick={() => setSelectedAge(yr.age)}
-                    >
-                      <td className="mono" style={{ fontWeight: 700 }}>{yr.age}</td>
-                      <td className="mono">{yr.year}</td>
-                      <td style={{ fontWeight: 600 }}>{yr.mahadasha} / {yr.antardasha}</td>
-                      <td>{yr.jupiter_rashi} (H{yr.jupiter_house})</td>
-                      <td>{yr.saturn_rashi} (H{yr.saturn_house})</td>
-                      <td>{yr.muntha_rashi}</td>
-                      <td>
-                        <span className={scoreBadge(yr.score)}>{yr.score}</span>
-                      </td>
-                      <td>
-                        {yr.phase_label}
-                        {yr.milestones.length > 0 && (
-                          <span style={{ color: "var(--warning)", marginLeft: 6, fontWeight: 600 }}>
-                            [{yr.milestones.join(", ")}]
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredYears.map((yr) => {
+                    const rowScore = getMetricScore(yr, chartMetric);
+                    return (
+                      <tr
+                        key={yr.age}
+                        style={{
+                          cursor: "pointer",
+                          background: yr.age === selectedAge ? "var(--accent-soft)" : undefined,
+                        }}
+                        onClick={() => setSelectedAge(yr.age)}
+                      >
+                        <td className="mono" style={{ fontWeight: 700 }}>
+                          {yr.age}
+                          {yr.age === currentAge && (
+                            <span style={{ color: "var(--accent)", marginLeft: 3, fontSize: 10 }}>●</span>
+                          )}
+                        </td>
+                        <td className="mono">{yr.year}</td>
+                        <td style={{ fontWeight: 600 }}>
+                          {yr.mahadasha} /{" "}
+                          {yr.antardashas && yr.antardashas.length > 1
+                            ? yr.antardashas.join("→")
+                            : yr.antardasha}
+                        </td>
+                        <td>{yr.jupiter_rashi} (H{yr.jupiter_house})</td>
+                        <td>{yr.saturn_rashi} (H{yr.saturn_house})</td>
+                        <td>{yr.rahu_rashi ? `${yr.rahu_rashi} (H${yr.rahu_house})` : "—"}</td>
+                        <td>
+                          {yr.varsha_lagna || "—"} / {yr.muntha_rashi}
+                          {yr.muntha_house ? ` H${yr.muntha_house}` : ""}
+                        </td>
+                        <td>
+                          <span className={scoreBadge(rowScore)}>{rowScore}</span>
+                        </td>
+                        <td>
+                          {yr.phase_label}
+                          {yr.milestones.length > 0 && (
+                            <span style={{ color: "var(--warning)", marginLeft: 6, fontWeight: 600 }}>
+                              [{yr.milestones.join(", ")}]
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

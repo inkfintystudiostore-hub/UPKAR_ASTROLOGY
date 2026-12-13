@@ -507,6 +507,15 @@ export interface MonthlyPrediction {
   domains: DomainScores;
 }
 
+export interface ScoreBreakdown {
+  base: number;
+  dasha: number;
+  transits: number;
+  ashtakavarga: number;
+  varshaphala: number;
+  yogas_confluence: number;
+}
+
 export interface YearlyLifeEntry {
   age: number;
   year: number;
@@ -523,6 +532,21 @@ export interface YearlyLifeEntry {
   phase_label: string;
   summary: string;
   domains: DomainScores;
+  score_min?: number;
+  score_max?: number;
+  breakdown?: ScoreBreakdown;
+  antardashas?: string[];
+  rahu_rashi?: string;
+  rahu_house?: number;
+  varsha_lagna?: string;
+  muntha_house?: number;
+  muntha_lord?: string;
+  dhaiya?: boolean;
+  double_transit_houses?: number[];
+  vedha_notes?: string[];
+  yogini_dasha?: string;
+  chara_dasha?: string;
+  confluence_score?: number;
 }
 
 export interface PredictionResponse {

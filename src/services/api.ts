@@ -98,9 +98,16 @@ export async function calculatePredictions(
   birth_data: BirthData,
   target_year: number,
   target_month: number,
-  target_day: number
+  target_day: number,
+  dasha_year_days?: number
 ): Promise<PredictionResponse> {
-  const req = { birth_data, target_year, target_month, target_day };
+  const req = {
+    birth_data,
+    target_year,
+    target_month,
+    target_day,
+    ...(dasha_year_days ? { dasha_year_days } : {}),
+  };
   if (isTauri()) {
     return tauriInvoke<PredictionResponse>("calculate_predictions", { req });
   }
