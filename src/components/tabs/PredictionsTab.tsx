@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from "react";
+import { CalendarPlus } from "lucide-react";
 import { calculatePredictions } from "../../services/api";
+import { downloadPredictionsIcs } from "../../utils/calendarExport";
+import { MuhurtaFinder } from "../MuhurtaFinder";
 import type {
   BirthData,
   CalendarDayScore,
@@ -232,7 +235,15 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
           </div>
 
           {data && (
-            <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
+            <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <button
+                className="btn btn-sm"
+                onClick={() => downloadPredictionsIcs(data)}
+                title="Export personal Turning Points, Sade Sati & Peak Days to Google/Apple Calendar (.ics)"
+                style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+              >
+                <CalendarPlus size={13} /> Export .ics
+              </button>
               <span className="badge badge-accent">Active Dasha: {data.active_dasha}</span>
               <span className="badge badge-neutral">Born {birth.year} → {birth.year + 100}</span>
             </div>
@@ -722,6 +733,7 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
       {/* 1C. MONTHLY ACTION CALENDAR (GREEN / AMBER / RED HEATMAP) */}
       {sub === "calendar" && data && (
         <div>
+          <MuhurtaFinder days={data.month_calendar} onPickDay={(d) => setSelectedCalDay(d)} />
           <div className="card" style={{ marginBottom: 12 }}>
             <div className="card-header">
               <span>Monthly Action Heatmap — {data.focus_date.slice(0, 7)} (Click any date to inspect)</span>

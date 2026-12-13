@@ -6,6 +6,7 @@ import {
   Compass,
   Heart,
   MessageCircle,
+  Share2,
   ShieldAlert,
   Sparkles,
   TrendingUp,
@@ -14,6 +15,7 @@ import {
 import { calculatePredictions } from "../../services/api";
 import type { ChartCalculationResponse, PredictionResponse } from "../../types/jyotish";
 import { buildConsultationWhatsAppUrl } from "../../utils/whatsapp";
+import { downloadCosmicShareCard } from "../../utils/shareCard";
 import { GlossaryTerm } from "../GlossaryTerm";
 
 interface Props {
@@ -335,15 +337,25 @@ export const TodayBriefTab: React.FC<Props> = ({ data, onNavigate }) => {
             <p style={{ fontSize: 12.5, color: "var(--text-secondary)", margin: "0 0 10px 0" }}>
               Need deep clarity on marriage timing, career shifts, Sade Sati, or gemstone remedies? Book a 1-on-1 reading with your exact chart pre-filled.
             </p>
-            <a
-              href={waUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-primary"
-              style={{ display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none" }}
-            >
-              <MessageCircle size={14} /> Book Consultation on WhatsApp
-            </a>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <a
+                href={waUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-primary"
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none" }}
+              >
+                <MessageCircle size={14} /> Book Consultation on WhatsApp
+              </a>
+              <button
+                className="btn"
+                onClick={() => downloadCosmicShareCard(data)}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                title="Download branded Cosmic Snapshot PNG for WhatsApp / Instagram"
+              >
+                <Share2 size={14} /> Share Cosmic Card (PNG)
+              </button>
+            </div>
           </div>
         </div>
       </div>

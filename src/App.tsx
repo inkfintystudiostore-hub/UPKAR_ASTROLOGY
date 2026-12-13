@@ -47,6 +47,7 @@ import { PredictionsTab } from "./components/tabs/PredictionsTab";
 import { ReportsTab } from "./components/tabs/ReportsTab";
 import { TodayBriefTab } from "./components/tabs/TodayBriefTab";
 import { buildConsultationWhatsAppUrl } from "./utils/whatsapp";
+import { UI_STRINGS, type AppLang } from "./utils/i18n";
 
 const DEFAULT_BIRTH: BirthData = {
   name: "Native Chart",
@@ -104,7 +105,9 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>("today");
   const [chartStyle, setChartStyle] = useState<ChartStyle>("north");
   const [readerMode, setReaderMode] = useState<ReaderMode>("reader");
+  const [lang, setLang] = useState<AppLang>("en");
   const [theme, setTheme] = useState<"light" | "dark">("light");
+  const t = UI_STRINGS[lang];
   const [showBirthModal, setShowBirthModal] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showRectBar, setShowRectBar] = useState(false);
@@ -275,7 +278,7 @@ export const App: React.FC = () => {
             onClick={() => setScreen("intake")}
             title="Enter a new person's details"
           >
-            <ArrowLeft size={13} /> New
+            <ArrowLeft size={13} /> {t.newPerson}
           </button>
           <button
             className="btn btn-topbar"
@@ -293,15 +296,26 @@ export const App: React.FC = () => {
             style={{ textDecoration: "none", borderColor: "var(--accent)", color: "#fff" }}
             title="Book 1-on-1 Consultation with Tarun Sengupta on WhatsApp"
           >
-            <MessageCircle size={13} /> Consult
+            <MessageCircle size={13} /> {t.consult}
           </a>
+          <select
+            value={lang}
+            onChange={(e) => setLang(e.target.value as AppLang)}
+            className="btn btn-topbar"
+            style={{ padding: "3px 6px", fontSize: 11.5 }}
+            title="Switch Language (English / Bengali / Hindi)"
+          >
+            <option value="en">EN</option>
+            <option value="bn">বাংলা</option>
+            <option value="hi">हिन्दी</option>
+          </select>
           <div style={{ position: "relative" }}>
             <button
               className={`btn btn-topbar ${showProMenu || showRectBar ? "btn-active" : ""}`}
               onClick={() => setShowProMenu((v) => !v)}
               title="Astrologer Tools: Edit, Rectify, Prashna, .jhd"
             >
-              <Wrench size={13} /> Tools <ChevronDown size={11} />
+              <Wrench size={13} /> {t.tools} <ChevronDown size={11} />
             </button>
             {showProMenu && (
               <div className="pro-tools-menu" onMouseLeave={() => setShowProMenu(false)}>
@@ -404,16 +418,16 @@ export const App: React.FC = () => {
       {/* Main Navigation Tabs — 5 Focused Tabs in Reader Mode, All 11 in Jyotish Pro Mode */}
       <nav className="nav-tabs">
         <button className={`nav-tab ${activeTab === "today" ? "active" : ""}`} onClick={() => setActiveTab("today")}>
-          <Home size={14} /> Today
+          <Home size={14} /> {t.today}
         </button>
         <button className={`nav-tab ${activeTab === "predictions" ? "active" : ""}`} onClick={() => setActiveTab("predictions")}>
-          <TrendingUp size={14} /> 100-Yr Life
+          <TrendingUp size={14} /> {t.life100}
         </button>
         <button className={`nav-tab ${activeTab === "character" ? "active" : ""}`} onClick={() => setActiveTab("character")}>
-          <User size={14} /> Reports &amp; Remedies
+          <User size={14} /> {t.reports}
         </button>
         <button className={`nav-tab ${activeTab === "basics" ? "active" : ""}`} onClick={() => setActiveTab("basics")}>
-          <Compass size={14} /> Kundli
+          <Compass size={14} /> {t.kundli}
         </button>
         {readerMode === "astrologer" && (
           <>
@@ -438,7 +452,7 @@ export const App: React.FC = () => {
           </>
         )}
         <button className={`nav-tab ${activeTab === "matching" ? "active" : ""}`} onClick={() => setActiveTab("matching")}>
-          <Heart size={14} /> Matching
+          <Heart size={14} /> {t.matching}
         </button>
 
         <div className="nav-spacer" />
@@ -451,10 +465,10 @@ export const App: React.FC = () => {
               if (!READER_TABS.includes(activeTab)) setActiveTab("today");
             }}
           >
-            Reader
+            {t.reader}
           </button>
           <button className={readerMode === "astrologer" ? "active" : ""} onClick={() => setReaderMode("astrologer")}>
-            Jyotish Pro
+            {t.pro}
           </button>
         </div>
 
