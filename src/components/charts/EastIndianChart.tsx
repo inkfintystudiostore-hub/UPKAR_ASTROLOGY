@@ -6,6 +6,9 @@ interface Props {
   chart: DivisionalChart;
   sav?: number[];
   size?: number;
+  selectedHouse?: number | null;
+  onSelectHouse?: (houseNum: number, rashi: number) => void;
+  onSelectPlanet?: (planetId: string) => void;
 }
 
 const PLANET_COLORS: Record<string, string> = {
@@ -53,7 +56,14 @@ function formatLabel(p: DivisionalPlacement): string {
   return s;
 }
 
-export const EastIndianChart: React.FC<Props> = ({ chart, sav, size = 310 }) => {
+export const EastIndianChart: React.FC<Props> = ({
+  chart,
+  sav,
+  size = 310,
+  selectedHouse,
+  onSelectHouse,
+  onSelectPlanet,
+}) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const bySign: DivisionalPlacement[][] = Array.from({ length: 12 }, () => []);
@@ -82,16 +92,28 @@ export const EastIndianChart: React.FC<Props> = ({ chart, sav, size = 310 }) => 
       />
 
       {SIGN_POLYGONS.map((pts, rashi) => {
+        const houseNum = ((rashi + 12 - chart.lagna_rashi) % 12) + 1;
+        const isHouseSel = selectedHouse === houseNum;
         const isSource = selectedPlanet && selectedPlanet.rashi === rashi;
         const isAspected = aspectRashis.includes(rashi);
-        if (!isSource && !isAspected) return null;
+        const fill = isHouseSel
+          ? "var(--accent-soft)"
+          : isSource
+            ? "var(--accent-soft)"
+            : isAspected
+              ? "var(--accent-2-soft)"
+              : "transparent";
         return (
           <polygon
             key={`hl-${rashi}`}
             points={pts}
-            fill={isSource ? "var(--accent-soft)" : "var(--accent-2-soft)"}
-            opacity={0.85}
-          />
+            fill={fill}
+            opacity={fill === "transparent" ? 1 : 0.85}
+            style={{ cursor: onSelectHouse ? "pointer" : "default" }}
+            onClick={() => onSelectHouse?.(houseNum, rashi)}
+          >
+            {onSelectHouse && <title>{`House ${houseNum} (${SIGN_SHORT[rashi]}) — Click to read`}</title>}
+          </polygon>
         );
       })}
 
@@ -149,9 +171,15 @@ export const EastIndianChart: React.FC<Props> = ({ chart, sav, size = 310 }) => 
                   textDecoration={isSel ? "underline" : undefined}
                   style={{ cursor: p.abbr !== "As" ? "pointer" : "default" }}
                   fill={PLANET_COLORS[p.abbr] || "var(--text-primary)"}
-                  onClick={() =>
-                    p.abbr !== "As" && setSelectedId(isSel ? null : p.id)
-                  }
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (p.abbr !== "As") {
+                      setSelectedId(isSel ? null : p.id);
+                      onSelectPlanet?.(p.id);
+                    } else {
+                      onSelectHouse?.(1, chart.lagna_rashi);
+                    }
+                  }}
                 >
                   <title>{`${p.id} (${p.dignity}) ${p.degree_in_rashi.toFixed(2)}° — Click to toggle Drishti`}</title>
                   {formatLabel(p)}

@@ -75,11 +75,11 @@ const MOON_PROFILES: [&str; 12] = [
     "Tender, poetic, and deeply empathetic; absorbs surrounding moods easily and recharges in quiet reflection.",
 ];
 
-const PADA_FLAVOR: [&str; 4] = [
-    "Pada 1 (Aries/Dharma Navamsha): adds pioneering spark, candor, and self-starting momentum.",
-    "Pada 2 (Taurus/Artha Navamsha): adds grounded practicality, patience, and material steadiness.",
-    "Pada 3 (Gemini/Kama Navamsha): adds curiosity, sociability, communication flair, and versatility.",
-    "Pada 4 (Cancer/Moksha Navamsha): adds emotional depth, intuition, empathy, and inner reflection.",
+const PADA_FLAVOR: [(&str, &str); 4] = [
+    ("Dharma", "adds pioneering spark, candor, and self-starting momentum."),
+    ("Artha", "adds grounded practicality, patience, and material steadiness."),
+    ("Kama", "adds curiosity, sociability, communication flair, and versatility."),
+    ("Moksha", "adds emotional depth, intuition, empathy, and inner reflection."),
 ];
 
 pub fn compute_character_profile(
@@ -208,7 +208,15 @@ pub fn compute_character_profile(
         CharacterSection {
             title: "Janma Nakshatra & Pada".into(),
             basis: format!("{} Pada {} · Deity: {}", moon.nakshatra_name, moon.pada, nak.deity),
-            summary: format!("{} {}", nak.summary, PADA_FLAVOR[(moon.pada.saturating_sub(1) as usize).min(3)]),
+            summary: {
+                let (purushartha, desc) = PADA_FLAVOR[(moon.pada.saturating_sub(1) as usize).min(3)];
+                let nav_r = crate::vargas::navamsha_rashi(moon.longitude);
+                let nav_sign = RASHI_NAMES[nav_r].split(' ').next().unwrap_or("");
+                format!(
+                    "{} Pada {} ({nav_sign}/{purushartha} Navamsha): {desc}",
+                    nak.summary, moon.pada
+                )
+            },
             traits: vec![
                 format!("Archetype: {}", nak.archetype),
                 format!("Gana: {} · Nadi: {}", nak.gana, nak.nadi),

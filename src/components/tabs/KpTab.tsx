@@ -1,15 +1,65 @@
 import React from "react";
-import type { ChartCalculationResponse } from "../../types/jyotish";
+import type { ChartCalculationResponse, ReaderMode } from "../../types/jyotish";
 
 interface Props {
   data: ChartCalculationResponse;
+  readerMode: ReaderMode;
 }
 
-export const KpTab: React.FC<Props> = ({ data }) => {
+export const KpTab: React.FC<Props> = ({ data, readerMode }) => {
   const { kp } = data;
 
   return (
     <div>
+      {/* KP Life-Promise & Timing Evaluator (5 Core Topics) */}
+      {kp.topic_evaluations && kp.topic_evaluations.length > 0 && (
+        <div className="card" style={{ marginBottom: 12, borderLeft: "4px solid var(--accent)" }}>
+          <div className="card-header">
+            <span>KP Life-Promise &amp; Timing Evaluator (Cusp Sub-Lord Analysis)</span>
+            <span className="badge badge-accent">
+              {readerMode === "reader" ? "Plain-English Promise & Window" : "Placidus CSL Significators"}
+            </span>
+          </div>
+          <div className="card-body">
+            <div className="grid-3">
+              {kp.topic_evaluations.map((ev) => {
+                const badgeCls = ev.promise.startsWith("Strong")
+                  ? "badge-exalted"
+                  : ev.promise.startsWith("Moderate")
+                    ? "badge-own"
+                    : "badge-warn";
+                return (
+                  <div
+                    key={ev.topic}
+                    style={{
+                      border: "1px solid var(--border)",
+                      borderRadius: 6,
+                      padding: "10px 12px",
+                      background: "var(--bg-surface-2)",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 6 }}>
+                      <strong style={{ fontSize: 12.5 }}>{ev.topic}</strong>
+                      <span className={`badge ${badgeCls}`}>{ev.promise}</span>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: "var(--accent)", fontWeight: 600, marginBottom: 4 }}>
+                      Next Window: {ev.timing_window}
+                    </div>
+                    {readerMode === "astrologer" ? (
+                      <div style={{ fontSize: 11, color: "var(--text-secondary)" }} className="mono">
+                        H{ev.primary_cusp} CSL: <strong>{ev.sub_lord}</strong> · Signifies [{ev.signified_houses.join(",")}]
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>{ev.summary}</div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Ruling Planets Banner */}
       <div className="card" style={{ marginBottom: 12 }}>
         <div className="card-header">

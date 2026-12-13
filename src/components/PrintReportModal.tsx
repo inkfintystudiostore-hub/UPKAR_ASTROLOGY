@@ -53,7 +53,8 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
               <strong>{b.name}</strong> · {b.year}-{String(b.month).padStart(2, "0")}-{String(b.day).padStart(2, "0")}{" "}
               {String(b.hour).padStart(2, "0")}:{String(b.minute).padStart(2, "0")}:{String(b.second).padStart(2, "0")} (UTC
               {b.tz_offset >= 0 ? "+" : ""}
-              {b.tz_offset}) · {b.place} ({b.latitude.toFixed(2)}°N, {b.longitude.toFixed(2)}°E)
+              {b.tz_offset}) · {b.place} ({Math.abs(b.latitude).toFixed(2)}°{b.latitude >= 0 ? "N" : "S"},{" "}
+              {Math.abs(b.longitude).toFixed(2)}°{b.longitude >= 0 ? "E" : "W"})
             </div>
             <div style={{ fontSize: 11.5, color: "#555", marginTop: 2 }}>
               Ayanamsha: {b.ayanamsha} ({p.ayanamsha_dms}) · {p.vara} · {p.paksha} {p.tithi_name} · {p.nakshatra_name} P{p.nakshatra_pada} · {p.yoga_name} Yoga

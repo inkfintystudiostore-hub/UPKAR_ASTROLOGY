@@ -11,14 +11,17 @@ let wasmPromise: Promise<JyotishWasmExports> | null = null;
 async function getWasm(): Promise<JyotishWasmExports> {
   if (!wasmPromise) {
     wasmPromise = (async () => {
-      const resp = await fetch("/jyotish.wasm");
+      const resp = await fetch("/jyotish.wasm?v=2");
       if (!resp.ok) {
         throw new Error(`Failed to load /jyotish.wasm (${resp.status})`);
       }
       const bytes = await resp.arrayBuffer();
       const { instance } = await WebAssembly.instantiate(bytes, {});
       return instance.exports as unknown as JyotishWasmExports;
-    })();
+    })().catch((err) => {
+      wasmPromise = null;
+      throw err;
+    });
   }
   return wasmPromise;
 }
@@ -32,16 +35,23 @@ export async function wasmCall<T>(opId: number, payload: unknown): Promise<T> {
 
   const reqBytes = encoder.encode(JSON.stringify(payload));
   const reqPtr = wasm.wasm_alloc(reqBytes.length);
-  new Uint8Array(wasm.memory.buffer, reqPtr, reqBytes.length).set(reqBytes);
-
-  const packed = wasm.jyotish_call(opId, reqPtr, reqBytes.length);
-  wasm.wasm_dealloc(reqPtr, reqBytes.length);
+  let packed: bigint;
+  try {
+    new Uint8Array(wasm.memory.buffer, reqPtr, reqBytes.length).set(reqBytes);
+    packed = wasm.jyotish_call(opId, reqPtr, reqBytes.length);
+  } finally {
+    wasm.wasm_dealloc(reqPtr, reqBytes.length);
+  }
 
   const outPtr = Number(packed >> 32n);
   const outLen = Number(packed & 0xffffffffn);
-  const outBytes = new Uint8Array(wasm.memory.buffer, outPtr, outLen);
-  const text = decoder.decode(outBytes.slice());
-  wasm.wasm_dealloc(outPtr, outLen);
+  let text: string;
+  try {
+    const outBytes = new Uint8Array(wasm.memory.buffer, outPtr, outLen);
+    text = decoder.decode(outBytes.slice());
+  } finally {
+    wasm.wasm_dealloc(outPtr, outLen);
+  }
 
   const parsed = JSON.parse(text) as { ok?: T; error?: string };
   if (parsed.error) {

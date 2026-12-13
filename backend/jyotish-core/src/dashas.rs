@@ -155,6 +155,7 @@ fn build_nakshatra_dasha_jd(
                     continue;
                 }
                 let eff_pd_start = pd_start.max(birth_jd);
+                let eff_pd_yrs = (pd_end - eff_pd_start) / DAYS_PER_YEAR;
                 pds.push(DashaPeriod {
                     lord: pd_lord.to_string(),
                     start_date: fmt_jd_date(eff_pd_start, tz_offset),
@@ -163,12 +164,13 @@ fn build_nakshatra_dasha_jd(
                     end_datetime: fmt_jd_hm(pd_end, tz_offset),
                     start_jd: eff_pd_start,
                     end_jd: pd_end,
-                    duration_years: (pd_yrs * 10000.0).round() / 10000.0,
+                    duration_years: (eff_pd_yrs * 10000.0).round() / 10000.0,
                     is_current: now_jd >= eff_pd_start && now_jd < pd_end,
                     sub_periods: Vec::new(),
                 });
             }
 
+            let eff_ad_yrs = (ad_end - eff_ad_start) / DAYS_PER_YEAR;
             ads.push(DashaPeriod {
                 lord: ad_lord.to_string(),
                 start_date: fmt_jd_date(eff_ad_start, tz_offset),
@@ -177,7 +179,7 @@ fn build_nakshatra_dasha_jd(
                 end_datetime: fmt_jd_hm(ad_end, tz_offset),
                 start_jd: eff_ad_start,
                 end_jd: ad_end,
-                duration_years: (ad_yrs * 1000.0).round() / 1000.0,
+                duration_years: (eff_ad_yrs * 1000.0).round() / 1000.0,
                 is_current: ad_current,
                 sub_periods: pds,
             });
@@ -553,9 +555,21 @@ pub fn compute_all_dashas(
         ),
     };
 
-    // 3. Ashtottari Dasha (108 years, guaranteed 100+ years)
+    // 3. Ashtottari Dasha (108 years, classical 27-nakshatra mapping starting from Ardra)
+    // Group sizes from Ardra (idx 5): Sun(4), Moon(3), Mars(4), Mercury(3), Saturn(3), Jupiter(3), Rahu(4), Venus(3) = 27
     let from_ardra = (nak_idx + 27 - 5) % 27;
-    let asht_start = (from_ardra * 8 / 27) % 8;
+    let asht_groups: [usize; 8] = [4, 3, 4, 3, 3, 3, 4, 3];
+    let mut asht_start = 0usize;
+    let mut offset_in_grp = from_ardra;
+    for (g_idx, &g_len) in asht_groups.iter().enumerate() {
+        if offset_in_grp < g_len {
+            asht_start = g_idx;
+            break;
+        }
+        offset_in_grp -= g_len;
+    }
+    let grp_len = asht_groups[asht_start] as f64;
+    let asht_balance = ((grp_len - offset_in_grp as f64 - 1.0) + balance) / grp_len;
     let ashtottari = DashaSystemResult {
         system_name: "Ashtottari Dasha".to_string(),
         description: "108-year conditional dasha covering 100+ years (5-level)".to_string(),
@@ -566,7 +580,7 @@ pub fn compute_all_dashas(
             birth.tz_offset,
             &ASHT_LORDS,
             asht_start,
-            balance,
+            asht_balance,
             108.0,
             100.0,
         ),

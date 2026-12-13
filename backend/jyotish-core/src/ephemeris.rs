@@ -39,9 +39,10 @@ pub fn birth_to_jd_ut(b: &BirthData) -> f64 {
 }
 
 pub fn jd_to_local_hms(jd_ut: f64, tz_offset: f64) -> String {
-    let local_jd = jd_ut + tz_offset / 24.0;
+    // Add 0.5 seconds before revjul so 23:59:59.6 rolls cleanly to 00:00:00 of next day
+    let local_jd = jd_ut + tz_offset / 24.0 + 0.5 / 86400.0;
     let (_, _, _, h) = swisseph::date::revjul(local_jd, CalendarType::Gregorian);
-    let total_sec = (h * 3600.0).round() as i64;
+    let total_sec = (h * 3600.0).floor() as i64;
     let total_sec = total_sec.rem_euclid(86400);
     let hh = total_sec / 3600;
     let mm = (total_sec % 3600) / 60;
@@ -50,9 +51,9 @@ pub fn jd_to_local_hms(jd_ut: f64, tz_offset: f64) -> String {
 }
 
 pub fn jd_to_local_datetime(jd_ut: f64, tz_offset: f64) -> String {
-    let local_jd = jd_ut + tz_offset / 24.0;
+    let local_jd = jd_ut + tz_offset / 24.0 + 0.5 / 86400.0;
     let (y, m, d, h) = swisseph::date::revjul(local_jd, CalendarType::Gregorian);
-    let total_sec = (h * 3600.0).round() as i64;
+    let total_sec = (h * 3600.0).floor() as i64;
     let total_sec = total_sec.rem_euclid(86400);
     let hh = total_sec / 3600;
     let mm = (total_sec % 3600) / 60;
@@ -398,21 +399,39 @@ pub fn compute_panchanga(
         dur_sec % 60
     );
 
-    // Hora Lord (Chaldean order: Sun, Venus, Mercury, Moon, Saturn, Jupiter, Mars)
+    // Hora Lord (Chaldean order, unequal day/night horas matching Muhurta table)
     let chaldean = ["Sun", "Venus", "Mercury", "Moon", "Saturn", "Jupiter", "Mars"];
     let day_start_chaldean = [0, 3, 6, 2, 5, 1, 4][wd];
-    let mut hrs_since_sr = (jd_ut - sunrise_jd) * 24.0;
-    if hrs_since_sr < 0.0 {
-        hrs_since_sr += 24.0;
-    }
-    let hora_idx = (day_start_chaldean + (hrs_since_sr.floor() as usize)) % 7;
+    let hora_offset = if jd_ut >= sunrise_jd && jd_ut < sunset_jd {
+        let day_hora = day_dur / 12.0;
+        (((jd_ut - sunrise_jd) / day_hora).floor() as usize).min(11)
+    } else if jd_ut >= sunset_jd {
+        let night_dur = (sunrise_jd + 1.0 - sunset_jd).max(0.1);
+        let night_hora = night_dur / 12.0;
+        12 + (((jd_ut - sunset_jd) / night_hora).floor() as usize).min(11)
+    } else {
+        // Before today's sunrise -> belongs to previous Vedic day's night horas
+        let prev_ss = sunset_jd - 1.0;
+        let night_dur = (sunrise_jd - prev_ss).max(0.1);
+        let night_hora = night_dur / 12.0;
+        12 + (((jd_ut - prev_ss).max(0.0) / night_hora).floor() as usize).min(11)
+    };
+    let hora_idx = (day_start_chaldean + hora_offset) % 7;
 
     // Masa (solar sign of Sun approximation for lunar month)
     let sun_rashi = (sun_lon / 30.0).floor() as usize % 12;
     let masa = MASA_NAMES[sun_rashi].to_string();
 
-    // 60-year Samvatsara cycle (1987-88 = Prabhava = 0)
-    let samv_idx = ((year - 1987).rem_euclid(60)) as usize;
+    // 60-year Samvatsara cycle (1987-88 = Prabhava = 0).
+    // Vedic New Year starts in Chaitra (when Sun is in Pisces/Aries around March-April),
+    // so Jan-Mar dates prior to Chaitra belong to the previous Samvatsara.
+    let (_, local_m, _, _) = swisseph::date::revjul(local_jd, CalendarType::Gregorian);
+    let vedic_year = if local_m <= 3 && sun_rashi >= 8 {
+        year - 1
+    } else {
+        year
+    };
+    let samv_idx = ((vedic_year - 1987).rem_euclid(60)) as usize;
 
     PanchangaInfo {
         vara: VARA_NAMES[wd].to_string(),

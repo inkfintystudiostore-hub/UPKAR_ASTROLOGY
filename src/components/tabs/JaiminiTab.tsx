@@ -7,7 +7,10 @@ interface Props {
 
 export const JaiminiTab: React.FC<Props> = ({ data }) => {
   const { jaimini, upagrahas } = data;
-  const karakas = data.planets.filter((p) => p.karaka);
+  const karakaOrder = ["AK", "AmK", "BK", "MK", "PK", "GK", "DK"];
+  const karakas = data.planets
+    .filter((p) => p.karaka)
+    .sort((a, b) => karakaOrder.indexOf(a.karaka) - karakaOrder.indexOf(b.karaka));
 
   return (
     <div>

@@ -276,10 +276,24 @@ pub struct KpPlanetEntry {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KpTopicEvaluation {
+    pub topic: String,
+    pub primary_cusp: usize,
+    pub sub_lord: String,
+    pub supporting_houses: Vec<usize>,
+    pub signified_houses: Vec<usize>,
+    pub promise: String,
+    pub timing_window: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KpResult {
     pub cusps: Vec<KpCuspEntry>,
     pub planets: Vec<KpPlanetEntry>,
     pub ruling_planets: Vec<String>,
+    #[serde(default)]
+    pub topic_evaluations: Vec<KpTopicEvaluation>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -518,6 +532,52 @@ pub struct DailyPrediction {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DomainScores {
+    pub career: u8,
+    pub wealth: u8,
+    pub love: u8,
+    pub health: u8,
+    pub home: u8,
+    pub spiritual: u8,
+    pub best_domain: String,
+    pub caution_domain: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TurningPoint {
+    pub date: String,
+    pub category: String,
+    pub title: String,
+    pub impact: String,
+    pub before_score: u8,
+    pub after_score: u8,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DoubleTransitWindow {
+    pub year: i32,
+    pub houses_activated: Vec<usize>,
+    pub theme: String,
+    pub jupiter_rashi: String,
+    pub saturn_rashi: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CalendarDayScore {
+    pub date: String,
+    pub day: u32,
+    pub weekday: String,
+    pub score: u8,
+    pub tier: String,
+    pub moon_house: usize,
+    pub tara_name: String,
+    pub chandrashtama: bool,
+    pub tithi: String,
+    pub best_for: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MonthlyPrediction {
     pub month: u32,
     pub month_name: String,
@@ -528,6 +588,7 @@ pub struct MonthlyPrediction {
     pub score: u8,
     pub rating: String,
     pub outlook: String,
+    pub domains: DomainScores,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -546,6 +607,7 @@ pub struct YearlyLifeEntry {
     pub score: u8,
     pub phase_label: String,
     pub summary: String,
+    pub domains: DomainScores,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -554,8 +616,12 @@ pub struct PredictionResponse {
     pub focus_date: String,
     pub active_dasha: String,
     pub panchanga: PanchangaInfo,
+    pub current_domains: DomainScores,
     pub hourly: Vec<HourlyPrediction>,
     pub daily_week: Vec<DailyPrediction>,
     pub monthly: Vec<MonthlyPrediction>,
     pub hundred_year: Vec<YearlyLifeEntry>,
+    pub month_calendar: Vec<CalendarDayScore>,
+    pub turning_points: Vec<TurningPoint>,
+    pub double_transits: Vec<DoubleTransitWindow>,
 }

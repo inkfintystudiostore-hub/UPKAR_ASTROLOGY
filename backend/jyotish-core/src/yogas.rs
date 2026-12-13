@@ -149,7 +149,7 @@ pub fn detect_yogas(lagna: &PlanetPosition, planets: &[PlanetPosition]) -> Vec<Y
     for &h_off in &[5usize, 7, 11] {
         let lord_idx = RASHI_LORD_IDX[(l_rashi + h_off) % 12];
         let p = &planets[lord_idx];
-        if is_dusthana(p.house) && p.house != h_off + 1 {
+        if is_dusthana(p.house) {
             let v_name = match h_off {
                 5 => "Harsha Viparita Rajayoga",
                 7 => "Sarala Viparita Rajayoga",
@@ -256,16 +256,42 @@ pub fn detect_yogas(lagna: &PlanetPosition, planets: &[PlanetPosition]) -> Vec<Y
         let p = &planets[i];
         if p.dignity == "Debilitated" {
             let sign_lord = &planets[RASHI_LORD_IDX[p.rashi]];
-            let exalt_lord_of_sign = planets.iter().take(7).position(|_| false);
-            let _ = exalt_lord_of_sign;
-            if is_kendra(sign_lord.house) || is_kendra(house_from(moon.rashi, sign_lord.rashi)) {
+            let exalt_sign_lord = &planets[RASHI_LORD_IDX[EXALTATION_SIGN[i]]];
+            let planet_exalted_in_deb_sign = (0..7)
+                .find(|&k| EXALTATION_SIGN[k] == p.rashi)
+                .map(|k| &planets[k]);
+
+            let in_kendra = |pl: &PlanetPosition| {
+                is_kendra(pl.house) || is_kendra(house_from(moon.rashi, pl.rashi))
+            };
+
+            let mut cancellers: Vec<String> = Vec::new();
+            if in_kendra(sign_lord) {
+                cancellers.push(sign_lord.name.clone());
+            }
+            if in_kendra(exalt_sign_lord) && !cancellers.contains(&exalt_sign_lord.name) {
+                cancellers.push(exalt_sign_lord.name.clone());
+            }
+            if let Some(ex_p) = planet_exalted_in_deb_sign {
+                if in_kendra(ex_p) && !cancellers.contains(&ex_p.name) {
+                    cancellers.push(ex_p.name.clone());
+                }
+            }
+
+            if !cancellers.is_empty() {
+                let mut involved = vec![p.name.clone()];
+                involved.extend(cancellers.clone());
                 yogas.push(YogaItem {
                     name: format!("Neecha Bhanga Rajayoga ({})", p.name),
                     category: "Rajayoga".to_string(),
                     present: true,
                     strength: "Strong".to_string(),
-                    planets: vec![p.name.clone(), sign_lord.name.clone()],
-                    description: format!("Debilitation of {} is cancelled because its dispositor {} is in a Kendra — rises high after early challenges.", p.name, sign_lord.name),
+                    planets: involved,
+                    description: format!(
+                        "Debilitation of {} is cancelled via Kendra placement of {} — rises high after early challenges.",
+                        p.name,
+                        cancellers.join(" & ")
+                    ),
                 });
             }
         }
@@ -348,6 +374,16 @@ pub fn detect_yogas(lagna: &PlanetPosition, planets: &[PlanetPosition]) -> Vec<Y
             strength: "Mild".to_string(),
             planets: vec!["Sun".into(), if sun.rashi == rahu.rashi { "Rahu" } else { "Ketu" }.into()],
             description: "Sun conjoined with lunar node — karmic themes around authority, vitality & ancestral lineage.".to_string(),
+        });
+    }
+    if moon.rashi == rahu.rashi || moon.rashi == ketu.rashi {
+        yogas.push(YogaItem {
+            name: "Chandra Grahan Dosha".to_string(),
+            category: "Dosha".to_string(),
+            present: true,
+            strength: "Mild".to_string(),
+            planets: vec!["Moon".into(), if moon.rashi == rahu.rashi { "Rahu" } else { "Ketu" }.into()],
+            description: "Moon conjoined with lunar node — heightened emotional sensitivity, intuition & need for mental grounding.".to_string(),
         });
     }
 

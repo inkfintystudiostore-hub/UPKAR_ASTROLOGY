@@ -1,4 +1,4 @@
-use crate::constants::{normalize_deg, planet_dignity};
+use crate::constants::{normalize_deg, planet_dignity, varga_planet_dignity};
 use crate::models::{DivisionalChart, DivisionalPlacement, PlanetPosition};
 
 pub fn navamsha_rashi(lon: f64) -> usize {
@@ -27,12 +27,12 @@ pub fn varga_rashi(lon: f64, d: u32) -> usize {
         }
         // D3 Drekkana: 1st -> same, 2nd -> 5th (+4), 3rd -> 9th (+8)
         3 => {
-            let part = (deg / 10.0).floor() as usize;
+            let part = ((deg / 10.0).floor() as usize).min(2);
             (rashi + part * 4) % 12
         }
         // D4 Chaturthamsha: 0, +3, +6, +9
         4 => {
-            let part = (deg / 7.5).floor() as usize;
+            let part = ((deg / 7.5).floor() as usize).min(3);
             (rashi + part * 3) % 12
         }
         // D5 Panchamsha: Odd -> Ari,Aqu,Sag,Gem,Lib; Even -> Tau,Vir,Pis,Cap,Sco
@@ -214,10 +214,15 @@ pub fn build_all_vargas(lagna: &PlanetPosition, planets: &[PlanetPosition]) -> V
                 retrograde: false,
                 combust: false,
                 dignity: "Lagna".to_string(),
-                vargottama: lagna_r == lagna.rashi,
+                vargottama: lagna.vargottama,
             });
             for (i, p) in planets.iter().enumerate() {
                 let r = varga_rashi(p.longitude, d);
+                let dig = if d == 1 {
+                    planet_dignity(i, r, p.degree_in_rashi)
+                } else {
+                    varga_planet_dignity(i, r)
+                };
                 placements.push(DivisionalPlacement {
                     id: p.id.clone(),
                     abbr: p.abbr.clone(),
@@ -225,8 +230,8 @@ pub fn build_all_vargas(lagna: &PlanetPosition, planets: &[PlanetPosition]) -> V
                     degree_in_rashi: p.degree_in_rashi,
                     retrograde: p.retrograde,
                     combust: p.combust,
-                    dignity: planet_dignity(i, r, p.degree_in_rashi),
-                    vargottama: r == p.rashi,
+                    dignity: dig,
+                    vargottama: p.vargottama,
                 });
             }
             DivisionalChart {

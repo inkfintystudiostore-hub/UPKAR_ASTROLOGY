@@ -59,6 +59,13 @@ export const DashasTab: React.FC<Props> = ({ data }) => {
   useEffect(() => {
     if (!isNakshatra5Level || !selectedPd || !selectedPd.start_jd || !selectedPd.end_jd) {
       setSookshmas([]);
+      if (!isNakshatra5Level && selectedMd && selectedAd) {
+        setComboReading(
+          `${system.system_name}: ${selectedMd.lord} Mahadasha / ${selectedAd.lord} Antardasha (${selectedAd.start_date} → ${selectedAd.end_date}).`
+        );
+      } else {
+        setComboReading(data.active_dasha_chain.reading);
+      }
       return;
     }
     let cancelled = false;

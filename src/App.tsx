@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Clock,
@@ -27,7 +27,7 @@ import {
   listDiskCharts,
   saveDiskChart,
 } from "./services/api";
-import type { BirthData, ChartCalculationResponse, ChartStyle } from "./types/jyotish";
+import type { BirthData, ChartCalculationResponse, ChartStyle, ReaderMode } from "./types/jyotish";
 import { OpeningIntake } from "./components/OpeningIntake";
 import { BirthDataModal } from "./components/BirthDataModal";
 import { PrintReportModal } from "./components/PrintReportModal";
@@ -94,10 +94,12 @@ export const App: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>("predictions");
   const [chartStyle, setChartStyle] = useState<ChartStyle>("north");
+  const [readerMode, setReaderMode] = useState<ReaderMode>("reader");
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [showBirthModal, setShowBirthModal] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showRectBar, setShowRectBar] = useState(false);
+  const calcSeqRef = useRef(0);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -124,15 +126,22 @@ export const App: React.FC = () => {
   }, []);
 
   const runCalc = async (b: BirthData) => {
+    const reqId = ++calcSeqRef.current;
     setLoading(true);
     setError(null);
     try {
       const res = await calculateChart(b);
-      setChartData(res);
+      if (reqId === calcSeqRef.current) {
+        setChartData(res);
+      }
     } catch (e) {
-      setError(String(e));
+      if (reqId === calcSeqRef.current) {
+        setError(String(e));
+      }
     } finally {
-      setLoading(false);
+      if (reqId === calcSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -166,9 +175,10 @@ export const App: React.FC = () => {
   const handlePrashnaNow = () => {
     const now = new Date();
     const tz = -now.getTimezoneOffset() / 60;
+    const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const prashna: BirthData = {
       ...birth,
-      name: `Prashna (${now.toISOString().slice(0, 10)})`,
+      name: `Prashna (${localDate})`,
       year: now.getFullYear(),
       month: now.getMonth() + 1,
       day: now.getDate(),
@@ -199,6 +209,7 @@ export const App: React.FC = () => {
 
   const handleQuickImportJhd = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     try {
       const text = await file.text();
@@ -318,13 +329,18 @@ export const App: React.FC = () => {
               {label}
             </button>
           ))}
-          {chartData && (
-            <span style={{ marginLeft: "auto", color: "var(--text-secondary)" }} className="mono">
-              D1: {chartData.lagna.rashi_name.split(" ")[0]} {chartData.lagna.dms} · D9:{" "}
-              {chartData.vargas[8]?.lagna_rashi !== undefined ? `R${chartData.vargas[8].lagna_rashi + 1}` : ""} · D60:{" "}
-              {chartData.vargas[19]?.lagna_rashi !== undefined ? `R${chartData.vargas[19].lagna_rashi + 1}` : ""}
-            </span>
-          )}
+          {chartData && (() => {
+            const signShort = ["Ari", "Tau", "Gem", "Can", "Leo", "Vir", "Lib", "Sco", "Sag", "Cap", "Aqu", "Pis"];
+            const d9 = chartData.vargas.find((v) => v.code === "D9");
+            const d60 = chartData.vargas.find((v) => v.code === "D60");
+            return (
+              <span style={{ marginLeft: "auto", color: "var(--text-secondary)" }} className="mono">
+                D1: {chartData.lagna.rashi_name.split(" ")[0]} {chartData.lagna.dms} · D9:{" "}
+                {d9 ? signShort[d9.lagna_rashi] : ""} · D60:{" "}
+                {d60 ? signShort[d60.lagna_rashi] : ""}
+              </span>
+            );
+          })()}
         </div>
       )}
 
@@ -363,6 +379,15 @@ export const App: React.FC = () => {
 
         <div className="nav-spacer" />
 
+        <div className="style-switcher" title="Switch Plain-English Reader Mode vs Technical Jyotish Mode" style={{ marginRight: 6 }}>
+          <button className={readerMode === "reader" ? "active" : ""} onClick={() => setReaderMode("reader")}>
+            Reader
+          </button>
+          <button className={readerMode === "astrologer" ? "active" : ""} onClick={() => setReaderMode("astrologer")}>
+            Jyotish
+          </button>
+        </div>
+
         <div className="style-switcher" title="Switch Vedic Chart Style">
           <button className={chartStyle === "north" ? "active" : ""} onClick={() => setChartStyle("north")}>
             North
@@ -399,16 +424,17 @@ export const App: React.FC = () => {
               {activeTab === "predictions" && (
                 <PredictionsTab
                   birth={birth}
+                  readerMode={readerMode}
                   onRenamePerson={(newName) => setBirth((prev) => ({ ...prev, name: newName }))}
                 />
               )}
               {activeTab === "character" && <CharacterTab data={chartData} />}
-              {activeTab === "basics" && <BasicsTab data={chartData} chartStyle={chartStyle} />}
+              {activeTab === "basics" && <BasicsTab data={chartData} chartStyle={chartStyle} readerMode={readerMode} />}
               {activeTab === "vargas" && <VargasTab data={chartData} chartStyle={chartStyle} />}
               {activeTab === "dashas" && <DashasTab data={chartData} />}
               {activeTab === "strengths" && <StrengthsTab data={chartData} chartStyle={chartStyle} />}
               {activeTab === "transits" && <TransitsTab birth={birth} chartStyle={chartStyle} />}
-              {activeTab === "kp" && <KpTab data={chartData} />}
+              {activeTab === "kp" && <KpTab data={chartData} readerMode={readerMode} />}
               {activeTab === "jaimini" && <JaiminiTab data={chartData} />}
               {activeTab === "matching" && (
                 <MatchingTab primaryBirth={birth} savedCharts={savedCharts} chartStyle={chartStyle} />

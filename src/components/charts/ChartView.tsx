@@ -11,6 +11,9 @@ interface Props {
   size?: number;
   title?: string;
   headerRight?: React.ReactNode;
+  selectedHouse?: number | null;
+  onSelectHouse?: (houseNum: number, rashi: number) => void;
+  onSelectPlanet?: (planetId: string) => void;
 }
 
 export const ChartView: React.FC<Props> = ({
@@ -20,6 +23,9 @@ export const ChartView: React.FC<Props> = ({
   size = 310,
   title,
   headerRight,
+  selectedHouse,
+  onSelectHouse,
+  onSelectPlanet,
 }) => {
   return (
     <div className="card">
@@ -28,9 +34,36 @@ export const ChartView: React.FC<Props> = ({
         {headerRight}
       </div>
       <div className="card-body" style={{ padding: 10 }}>
-        {style === "north" && <NorthIndianChart chart={chart} sav={sav} size={size} />}
-        {style === "south" && <SouthIndianChart chart={chart} sav={sav} size={size} />}
-        {style === "east" && <EastIndianChart chart={chart} sav={sav} size={size} />}
+        {style === "north" && (
+          <NorthIndianChart
+            chart={chart}
+            sav={sav}
+            size={size}
+            selectedHouse={selectedHouse}
+            onSelectHouse={onSelectHouse}
+            onSelectPlanet={onSelectPlanet}
+          />
+        )}
+        {style === "south" && (
+          <SouthIndianChart
+            chart={chart}
+            sav={sav}
+            size={size}
+            selectedHouse={selectedHouse}
+            onSelectHouse={onSelectHouse}
+            onSelectPlanet={onSelectPlanet}
+          />
+        )}
+        {style === "east" && (
+          <EastIndianChart
+            chart={chart}
+            sav={sav}
+            size={size}
+            selectedHouse={selectedHouse}
+            onSelectHouse={onSelectHouse}
+            onSelectPlanet={onSelectPlanet}
+          />
+        )}
       </div>
     </div>
   );

@@ -231,14 +231,21 @@ pub fn planet_dignity(p_idx: usize, rashi: usize, deg_in_rashi: f64) -> String {
         return "Neutral".to_string();
     }
 
-    if rashi == EXALTATION_SIGN[p_idx] {
-        return "Exalted".to_string();
-    }
     if rashi == DEBILITATION_SIGN[p_idx] {
         return "Debilitated".to_string();
     }
 
-    // Moolatrikona ranges
+    // Moon in Taurus (0-3° Exalted, 3-30° Moolatrikona) & Mercury in Virgo (0-15° Exalted, 15-20° Moolatrikona, 20-30° Own Sign)
+    let is_exalted = match p_idx {
+        1 => rashi == 1 && deg_in_rashi <= 3.0,
+        3 => rashi == 5 && deg_in_rashi <= 15.0,
+        _ => rashi == EXALTATION_SIGN[p_idx],
+    };
+    if is_exalted {
+        return "Exalted".to_string();
+    }
+
+    // Moolatrikona ranges (D-1)
     let is_mt = match p_idx {
         0 => rashi == 4 && deg_in_rashi <= 20.0,
         1 => rashi == 1 && deg_in_rashi > 3.0,
@@ -251,6 +258,37 @@ pub fn planet_dignity(p_idx: usize, rashi: usize, deg_in_rashi: f64) -> String {
     };
     if is_mt {
         return "Moolatrikona".to_string();
+    }
+
+    let sign_lord = RASHI_LORD_IDX[rashi];
+    if sign_lord == p_idx {
+        return "Own Sign".to_string();
+    }
+
+    match NAISARGIKA_MAITRI[p_idx][sign_lord] {
+        1 => "Friend".to_string(),
+        0 => "Neutral".to_string(),
+        _ => "Enemy".to_string(),
+    }
+}
+
+/// Sign-based dignity for divisional charts (no D-1 Moolatrikona degree ranges)
+pub fn varga_planet_dignity(p_idx: usize, rashi: usize) -> String {
+    if p_idx >= 7 {
+        if rashi == EXALTATION_SIGN[p_idx] {
+            return "Exalted".to_string();
+        }
+        if rashi == DEBILITATION_SIGN[p_idx] {
+            return "Debilitated".to_string();
+        }
+        return "Neutral".to_string();
+    }
+
+    if rashi == EXALTATION_SIGN[p_idx] {
+        return "Exalted".to_string();
+    }
+    if rashi == DEBILITATION_SIGN[p_idx] {
+        return "Debilitated".to_string();
     }
 
     let sign_lord = RASHI_LORD_IDX[rashi];

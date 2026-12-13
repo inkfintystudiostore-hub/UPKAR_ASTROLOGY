@@ -191,7 +191,8 @@ pub fn compute_transit_and_muhurta(req: &TransitRequest) -> Result<TransitAndMuh
         });
     }
     for k in 0..8 {
-        let (name, ruler, ausp) = chog_cycle[(night_start + k) % 7];
+        // Night Choghadiya advances by 5th planet in Chaldean sequence (+5 mod 7, i.e. -2 mod 7)
+        let (name, ruler, ausp) = chog_cycle[(night_start + 5 * k) % 7];
         choghadiya.push(ChoghadiyaSlot {
             name: name.to_string(),
             ruler: ruler.to_string(),
@@ -309,15 +310,19 @@ pub fn compute_varshaphala(req: &VarshaphalaRequest) -> Result<VarshaphalaRespon
     let muntha_lord_idx = RASHI_LORD_IDX[muntha_rashi];
     let muntha_lord = PLANET_NAMES[muntha_lord_idx].to_string();
 
-    // Panchavargeeya Bala (simplified Tajaka 5-fold strength: Kshetra, Uchcha, Hadda, Drekkana, Navamsha)
+    // Panchavargeeya Bala (Tajaka 5-fold strength: Kshetra, Uchcha, Hadda, Drekkana, Navamsha)
     let mut pvb = Vec::with_capacity(7);
     for i in 0..7 {
         let p = &v_planets[i];
-        let kshetra = match p.dignity.as_str() {
-            "Own Sign" | "Moolatrikona" => 30.0,
-            "Friend" => 22.5,
-            "Neutral" => 15.0,
-            _ => 7.5,
+        let sign_lord = RASHI_LORD_IDX[p.rashi];
+        let kshetra = if sign_lord == i {
+            30.0
+        } else {
+            match NAISARGIKA_MAITRI[i][sign_lord] {
+                1 => 22.5,
+                0 => 15.0,
+                _ => 7.5,
+            }
         };
         let debil = normalize_deg(EXALTATION_DEG[i] + 180.0);
         let mut d_deb = (p.longitude - debil).abs();

@@ -23,6 +23,7 @@ export const BirthDataModal: React.FC<Props> = ({
 
   const handleJhdUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     setJhdError(null);
     try {
@@ -33,6 +34,34 @@ export const BirthDataModal: React.FC<Props> = ({
     } catch (err) {
       setJhdError(String(err));
     }
+  };
+
+  const sanitizeForm = (f: BirthData): BirthData => {
+    const year = Math.max(1800, Math.min(2200, Math.round(Number(f.year) || 2000)));
+    const month = Math.max(1, Math.min(12, Math.round(Number(f.month) || 1)));
+    const maxDay = new Date(year, month, 0).getDate();
+    const day = Math.max(1, Math.min(maxDay, Math.round(Number(f.day) || 1)));
+    const hour = Math.max(0, Math.min(23, Math.round(Number(f.hour) || 0)));
+    const minute = Math.max(0, Math.min(59, Math.round(Number(f.minute) || 0)));
+    const second = Math.max(0, Math.min(59, Math.round(Number(f.second) || 0)));
+    const latitude = Math.max(-90, Math.min(90, Number.isFinite(f.latitude) ? f.latitude : 0));
+    const longitude = Math.max(-180, Math.min(180, Number.isFinite(f.longitude) ? f.longitude : 0));
+    const tz_offset = Math.max(-12, Math.min(14, Number.isFinite(f.tz_offset) ? f.tz_offset : 0));
+    const altitude = Number.isFinite(f.altitude) ? f.altitude : 0;
+    return {
+      ...f,
+      name: f.name.trim() || "Native Chart",
+      year,
+      month,
+      day,
+      hour,
+      minute,
+      second,
+      latitude,
+      longitude,
+      tz_offset,
+      altitude,
+    };
   };
 
   return (
@@ -189,10 +218,10 @@ export const BirthDataModal: React.FC<Props> = ({
           <button className="btn" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn" onClick={() => onApply(form, true)}>
+          <button className="btn" onClick={() => onApply(sanitizeForm(form), true)}>
             Save &amp; Calculate
           </button>
-          <button className="btn btn-primary" onClick={() => onApply(form, false)}>
+          <button className="btn btn-primary" onClick={() => onApply(sanitizeForm(form), false)}>
             Calculate Chart
           </button>
         </div>

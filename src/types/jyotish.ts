@@ -1,4 +1,5 @@
 export type ChartStyle = "north" | "south" | "east";
+export type ReaderMode = "reader" | "astrologer";
 
 export type AyanamshaType =
   | "Lahiri"
@@ -242,10 +243,22 @@ export interface KpPlanetEntry {
   significators: number[];
 }
 
+export interface KpTopicEvaluation {
+  topic: string;
+  primary_cusp: number;
+  sub_lord: string;
+  supporting_houses: number[];
+  signified_houses: number[];
+  promise: string;
+  timing_window: string;
+  summary: string;
+}
+
 export interface KpResult {
   cusps: KpCuspEntry[];
   planets: KpPlanetEntry[];
   ruling_planets: string[];
+  topic_evaluations: KpTopicEvaluation[];
 }
 
 export interface ArudhaEntry {
@@ -439,6 +452,48 @@ export interface DailyPrediction {
   rahu_kaal: string;
 }
 
+export interface DomainScores {
+  career: number;
+  wealth: number;
+  love: number;
+  health: number;
+  home: number;
+  spiritual: number;
+  best_domain: string;
+  caution_domain: string;
+}
+
+export interface TurningPoint {
+  date: string;
+  category: string;
+  title: string;
+  impact: string;
+  before_score: number;
+  after_score: number;
+  detail: string;
+}
+
+export interface DoubleTransitWindow {
+  year: number;
+  houses_activated: number[];
+  theme: string;
+  jupiter_rashi: string;
+  saturn_rashi: string;
+}
+
+export interface CalendarDayScore {
+  date: string;
+  day: number;
+  weekday: string;
+  score: number;
+  tier: string;
+  moon_house: number;
+  tara_name: string;
+  chandrashtama: boolean;
+  tithi: string;
+  best_for: string;
+}
+
 export interface MonthlyPrediction {
   month: number;
   month_name: string;
@@ -449,6 +504,7 @@ export interface MonthlyPrediction {
   score: number;
   rating: string;
   outlook: string;
+  domains: DomainScores;
 }
 
 export interface YearlyLifeEntry {
@@ -466,6 +522,7 @@ export interface YearlyLifeEntry {
   score: number;
   phase_label: string;
   summary: string;
+  domains: DomainScores;
 }
 
 export interface PredictionResponse {
@@ -473,8 +530,12 @@ export interface PredictionResponse {
   focus_date: string;
   active_dasha: string;
   panchanga: PanchangaInfo;
+  current_domains: DomainScores;
   hourly: HourlyPrediction[];
   daily_week: DailyPrediction[];
   monthly: MonthlyPrediction[];
   hundred_year: YearlyLifeEntry[];
+  month_calendar: CalendarDayScore[];
+  turning_points: TurningPoint[];
+  double_transits: DoubleTransitWindow[];
 }

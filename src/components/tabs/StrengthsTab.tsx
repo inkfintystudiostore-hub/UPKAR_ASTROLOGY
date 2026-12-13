@@ -186,24 +186,47 @@ export const StrengthsTab: React.FC<Props> = ({ data, chartStyle }) => {
                       </tr>
                     );
                   })}
-                  <tr style={{ background: "var(--bg-surface-2)", fontWeight: 700 }}>
-                    <td>SAV Total</td>
-                    {data.ashtakavarga.sav.map((v, i) => (
-                      <td
-                        key={i}
-                        className="mono"
-                        style={{
-                          textAlign: "center",
-                          color: v >= 30 ? "var(--success)" : v <= 24 ? "var(--danger)" : "var(--text-primary)",
-                        }}
-                      >
-                        {v}
-                      </td>
-                    ))}
-                    <td className="mono" style={{ textAlign: "center", color: "var(--accent)" }}>
-                      {data.ashtakavarga.sav_total}
-                    </td>
-                  </tr>
+                  {(() => {
+                    const colTotals = Array.from({ length: 12 }, (_, r) =>
+                      data.ashtakavarga.bav.reduce((sum, row) => {
+                        const arr =
+                          avMode === "raw"
+                            ? row.bindus
+                            : avMode === "trikona"
+                              ? row.trikona_reduced
+                              : row.ekadhipatya_reduced;
+                        return sum + arr[r];
+                      }, 0)
+                    );
+                    const grandTotal = colTotals.reduce((a, b) => a + b, 0);
+                    return (
+                      <tr style={{ background: "var(--bg-surface-2)", fontWeight: 700 }}>
+                        <td>{avMode === "raw" ? "SAV Total" : avMode === "trikona" ? "Trikona Total" : "Ekadhipatya Total"}</td>
+                        {colTotals.map((v, i) => (
+                          <td
+                            key={i}
+                            className="mono"
+                            style={{
+                              textAlign: "center",
+                              color:
+                                avMode === "raw"
+                                  ? v >= 30
+                                    ? "var(--success)"
+                                    : v <= 24
+                                      ? "var(--danger)"
+                                      : "var(--text-primary)"
+                                  : "var(--text-primary)",
+                            }}
+                          >
+                            {v}
+                          </td>
+                        ))}
+                        <td className="mono" style={{ textAlign: "center", color: "var(--accent)" }}>
+                          {grandTotal}
+                        </td>
+                      </tr>
+                    );
+                  })()}
                 </tbody>
               </table>
             </div>

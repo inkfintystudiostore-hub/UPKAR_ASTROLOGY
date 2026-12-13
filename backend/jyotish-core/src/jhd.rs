@@ -23,12 +23,18 @@ pub fn parse_jhd(content: &str, default_name: &str) -> Result<BirthData, String>
     let month: u32 = lines[0].parse().map_err(|_| "Invalid month in .jhd")?;
     let day: u32 = lines[1].parse().map_err(|_| "Invalid day in .jhd")?;
     let year: i32 = lines[2].parse().map_err(|_| "Invalid year in .jhd")?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return Err(format!("Invalid calendar date {year}-{month:02}-{day:02} in .jhd"));
+    }
 
     let (hour, minute, second) = parse_jhd_hms(lines[3])?;
     // JHora stores timezone & longitude as West-positive, so negate for standard East-positive!
     let tz_offset = -parse_jhd_hm(lines[4])?;
     let longitude = -parse_jhd_hm(lines[5])?;
     let latitude = parse_jhd_hm(lines[6])?;
+    if !(-90.0..=90.0).contains(&latitude) || !(-180.0..=180.0).contains(&longitude) {
+        return Err("Coordinates out of range in .jhd".to_string());
+    }
     let altitude = lines.get(7).and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
 
     let city = lines.get(12).copied().unwrap_or("").trim();
@@ -36,7 +42,11 @@ pub fn parse_jhd(content: &str, default_name: &str) -> Result<BirthData, String>
     let place = match (city.is_empty(), country.is_empty()) {
         (false, false) => format!("{city}, {country}"),
         (false, true) => city.to_string(),
-        _ => format!("{latitude:.2}N, {longitude:.2}E"),
+        _ => {
+            let lat_dir = if latitude >= 0.0 { "N" } else { "S" };
+            let lon_dir = if longitude >= 0.0 { "E" } else { "W" };
+            format!("{:.2}{lat_dir}, {:.2}{lon_dir}", latitude.abs(), longitude.abs())
+        }
     };
 
     Ok(BirthData {
@@ -63,7 +73,8 @@ fn parse_jhd_hms(s: &str) -> Result<(u32, u32, u32), String> {
     if parts.len() == 1 {
         return Ok((h.min(23), 0, 0));
     }
-    let frac = format!("{:0<6}", parts[1]);
+    let digits: String = parts[1].chars().filter(|c| c.is_ascii_digit()).collect();
+    let frac = format!("{:0<6}", digits);
     let m: u32 = frac[0..2].parse().unwrap_or(0);
     let sec: u32 = frac[2..4].parse().unwrap_or(0);
     Ok((h.min(23), m.min(59), sec.min(59)))
@@ -75,7 +86,8 @@ fn parse_jhd_hm(s: &str) -> Result<f64, String> {
     let parts: Vec<&str> = clean.split('.').collect();
     let deg: f64 = parts[0].parse().map_err(|_| format!("Invalid coordinate '{s}' in .jhd"))?;
     let mins: f64 = if parts.len() > 1 {
-        let frac = format!("{:0<4}", parts[1]);
+        let digits: String = parts[1].chars().filter(|c| c.is_ascii_digit()).collect();
+        let frac = format!("{:0<4}", digits);
         let m: f64 = frac[0..2].parse().unwrap_or(0.0);
         let sec: f64 = frac[2..4].parse().unwrap_or(0.0);
         m / 60.0 + sec / 3600.0
@@ -91,6 +103,7 @@ fn format_jhd_hm(val: f64) -> String {
     let abs = val.abs();
     let d = abs.floor() as u32;
     let m = ((abs - d as f64) * 60.0).round() as u32;
+    let (d, m) = if m >= 60 { (d + 1, 0) } else { (d, m) };
     format!("{sign}{d}.{m:02}")
 }
 

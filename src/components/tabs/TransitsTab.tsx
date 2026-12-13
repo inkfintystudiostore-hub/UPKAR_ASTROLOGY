@@ -18,7 +18,8 @@ export const TransitsTab: React.FC<Props> = ({ birth, chartStyle }) => {
   const [sub, setSub] = useState<"gochara" | "muhurta" | "tajaka">("gochara");
 
   const now = new Date();
-  const [tDate, setTDate] = useState(now.toISOString().slice(0, 10));
+  const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const [tDate, setTDate] = useState(localToday);
   const [tTime, setTTime] = useState(
     `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
   );
@@ -36,13 +37,14 @@ export const TransitsTab: React.FC<Props> = ({ birth, chartStyle }) => {
     try {
       const [y, m, d] = tDate.split("-").map(Number);
       const [hh, mm] = tTime.split(":").map(Number);
+      if (!y || !m || !d) return;
       const res = await calculateTransits({
         birth_data: birth,
         year: y,
         month: m,
         day: d,
-        hour: hh,
-        minute: mm,
+        hour: Number.isFinite(hh) ? hh : 0,
+        minute: Number.isFinite(mm) ? mm : 0,
         tz_offset: birth.tz_offset,
         latitude: birth.latitude,
         longitude: birth.longitude,

@@ -216,9 +216,17 @@ export function resolveTzForLocation(loc: AtlasLocation, year: number, month: nu
 export function formatCoordDms(val: number, isLat: boolean): string {
   const dir = isLat ? (val >= 0 ? "N" : "S") : val >= 0 ? "E" : "W";
   const abs = Math.abs(val);
-  const d = Math.floor(abs);
+  let d = Math.floor(abs);
   const mFloat = (abs - d) * 60;
-  const m = Math.floor(mFloat);
-  const s = Math.round((mFloat - m) * 60);
+  let m = Math.floor(mFloat);
+  let s = Math.round((mFloat - m) * 60);
+  if (s >= 60) {
+    s = 0;
+    m += 1;
+    if (m >= 60) {
+      m = 0;
+      d += 1;
+    }
+  }
   return `${d}°${String(m).padStart(2, "0")}'${String(s).padStart(2, "0")}" ${dir}`;
 }

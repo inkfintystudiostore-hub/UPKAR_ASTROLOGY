@@ -52,7 +52,15 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
     let shadbala = strengths::compute_shadbala(&lagna, &planets, jd_ut, sunrise_jd, sunset_jd);
     let ashtakavarga = strengths::compute_ashtakavarga(&lagna, &planets);
     let yogas = yogas::detect_yogas(&lagna, &planets);
-    let kp = kp::compute_kp(&eph, jd_ut, birth.latitude, birth.longitude, &planets, &panchanga.vara_lord)?;
+    let kp = kp::compute_kp(
+        &eph,
+        jd_ut,
+        birth.latitude,
+        birth.longitude,
+        &planets,
+        &panchanga.vara_lord,
+        &dashas[0].mahadashas,
+    )?;
     let jaimini = jaimini::compute_jaimini(&lagna, &planets);
     let upagrahas = upagrahas::compute_upagrahas(
         &eph,
@@ -271,5 +279,111 @@ mod tests {
         assert_eq!(elem_sum, 100);
         assert_eq!(mod_sum, 100);
         assert_eq!(res.character.sections.len(), 6);
+    }
+
+    #[test]
+    fn test_audit_regression_fixes() {
+        // 1. Exaltation / Moolatrikona / Own Sign boundaries for Moon & Mercury
+        assert_eq!(constants::planet_dignity(1, 1, 2.5), "Exalted");
+        assert_eq!(constants::planet_dignity(1, 1, 15.0), "Moolatrikona");
+        assert_eq!(constants::planet_dignity(3, 5, 10.0), "Exalted");
+        assert_eq!(constants::planet_dignity(3, 5, 18.0), "Moolatrikona");
+        assert_eq!(constants::planet_dignity(3, 5, 25.0), "Own Sign");
+
+        // 2. jd_to_local_datetime midnight rollover (23:59:59.7 -> next day 00:00:00)
+        let jd = swisseph::date::julday(2026, 8, 15, 23.0 + 59.0 / 60.0 + 59.7 / 3600.0, swisseph::CalendarType::Gregorian);
+        assert_eq!(ephemeris::jd_to_local_datetime(jd, 0.0), "2026-08-16 00:00:00");
+
+        // 3. Night Choghadiya classical Sunday sequence: Shubh, Amrit, Char, Rog, Kaal, Labh, Udveg, Shubh
+        let tr = calculate_transits(&TransitRequest {
+            birth_data: sample_birth(),
+            year: 2026,
+            month: 12,
+            day: 13, // Sunday
+            hour: 12,
+            minute: 0,
+            tz_offset: 5.5,
+            latitude: 28.6139,
+            longitude: 77.2090,
+        })
+        .expect("transit failed");
+        let night_names: Vec<&str> = tr
+            .choghadiya
+            .iter()
+            .filter(|c| !c.is_day)
+            .map(|c| c.name.as_str())
+            .collect();
+        assert_eq!(
+            night_names,
+            vec!["Shubh", "Amrit", "Char", "Rog", "Kaal", "Labh", "Udveg", "Shubh"]
+        );
+
+        // 4. Same-sign Bhakoot displays "1/1 apart", never "1/13 apart"
+        let b = sample_birth();
+        let m_same = calculate_match(&MatchRequest {
+            person_a: b.clone(),
+            person_b: b.clone(),
+        })
+        .expect("same match failed");
+        let bhakoot = m_same.kootas.iter().find(|k| k.name == "Bhakoot").unwrap();
+        assert!(bhakoot.note.contains("1/1"), "Got: {}", bhakoot.note);
+
+        // 5. D1 vargottama matches planet.vargottama (not blindly true for all planets)
+        let res = calculate_chart(&b).unwrap();
+        let d1 = &res.vargas[0];
+        for (i, p) in res.planets.iter().enumerate() {
+            assert_eq!(d1.placements[i + 1].vargottama, p.vargottama);
+        }
+
+        // 6. JHD coordinate rounding never produces .60
+        let mut edge = sample_birth();
+        edge.latitude = 28.9999;
+        edge.longitude = -74.9999;
+        let jhd_txt = export_jhd(&edge);
+        assert!(!jhd_txt.contains(".60"), "JHD contained .60:\n{jhd_txt}");
+
+        // 7. 7-day predictions include real Rahu Kaal for all 7 days
+        let pred = calculate_predictions(&PredictionRequest {
+            birth_data: b,
+            target_year: 2026,
+            target_month: 12,
+            target_day: 13,
+        })
+        .unwrap();
+        for d in &pred.daily_week {
+            assert!(d.rahu_kaal.contains(" - "), "Missing Rahu Kaal: {}", d.rahu_kaal);
+        }
+
+        // 8. Lagna-specific Parashara scoring: for Taurus Lagna (India 1947), Saturn is Yogakaraka (9th+10th lord)
+        let (sat_score, sat_role) = predictions::natal_dasha_lord_score(
+            "Saturn",
+            res.lagna.rashi,
+            &res.planets,
+            &res.shadbala,
+        );
+        let (jup_score, jup_role) = predictions::natal_dasha_lord_score(
+            "Jupiter",
+            res.lagna.rashi,
+            &res.planets,
+            &res.shadbala,
+        );
+        assert_eq!(sat_role, "Yogakaraka");
+        assert_eq!(jup_role, "Dusthana Lord");
+        assert!(sat_score > jup_score, "Expected Yogakaraka Saturn ({sat_score}) > Dusthana Jupiter ({jup_score})");
+
+        // 9. Verify KP Life-Promise & Timing Evaluator (5 topics)
+        assert_eq!(res.kp.topic_evaluations.len(), 5);
+        for ev in &res.kp.topic_evaluations {
+            assert!(!ev.sub_lord.is_empty());
+            assert!(!ev.timing_window.is_empty());
+        }
+
+        // 10. Verify 6-Area Bifurcation, Monthly Action Heatmap, Turning Points & Double Transits
+        assert_eq!(pred.month_calendar.len(), 31); // Dec 2026 has 31 days
+        assert!(!pred.turning_points.is_empty());
+        assert!(!pred.double_transits.is_empty());
+        assert!(!pred.current_domains.best_domain.is_empty());
+        assert!(!pred.current_domains.caution_domain.is_empty());
+        assert!(pred.hundred_year[50].domains.career >= 18 && pred.hundred_year[50].domains.career <= 98);
     }
 }

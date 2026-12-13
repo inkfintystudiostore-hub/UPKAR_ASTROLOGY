@@ -1,9 +1,17 @@
 import React, { useEffect, useState } from "react";
 import { calculatePredictions } from "../../services/api";
-import type { BirthData, PredictionResponse, YearlyLifeEntry } from "../../types/jyotish";
+import type {
+  BirthData,
+  CalendarDayScore,
+  DomainScores,
+  PredictionResponse,
+  ReaderMode,
+  YearlyLifeEntry,
+} from "../../types/jyotish";
 
 interface Props {
   birth: BirthData;
+  readerMode: ReaderMode;
   onRenamePerson: (newName: string) => void;
 }
 
@@ -21,16 +29,72 @@ function scoreBadge(score: number): string {
   return "badge badge-debilitated";
 }
 
-export const PredictionsTab: React.FC<Props> = ({ birth, onRenamePerson }) => {
-  const [sub, setSub] = useState<"100yr" | "monthly" | "daily" | "hourly">("100yr");
+function DomainBifurcationGrid({ domains, compact = false }: { domains: DomainScores; compact?: boolean }) {
+  const items: [string, number][] = [
+    ["Career", domains.career],
+    ["Wealth", domains.wealth],
+    ["Love", domains.love],
+    ["Health", domains.health],
+    ["Home", domains.home],
+    ["Spiritual", domains.spiritual],
+  ];
+  return (
+    <div>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: compact ? "repeat(3, minmax(0, 1fr))" : "repeat(6, minmax(0, 1fr))",
+          gap: compact ? 6 : 8,
+        }}
+      >
+        {items.map(([label, val]) => (
+          <div
+            key={label}
+            style={{
+              background: "var(--bg-surface-2)",
+              border: "1px solid var(--border)",
+              borderRadius: 6,
+              padding: compact ? "4px 6px" : "7px 9px",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: compact ? 10.5 : 11.5, marginBottom: 3 }}>
+              <span style={{ fontWeight: 600 }}>{label}</span>
+              <span className="mono" style={{ fontWeight: 700, color: scoreColor(val) }}>
+                {val}
+              </span>
+            </div>
+            <div className="bar-track" style={{ height: compact ? 5 : 6 }}>
+              <div className="bar-fill" style={{ width: `${val}%`, background: scoreColor(val) }} />
+            </div>
+          </div>
+        ))}
+      </div>
+      {!compact && (
+        <div style={{ display: "flex", gap: 12, marginTop: 6, fontSize: 11.5, color: "var(--text-secondary)" }}>
+          <span>
+            Strongest: <strong style={{ color: "var(--success)" }}>{domains.best_domain}</strong>
+          </span>
+          <span>
+            Needs Care: <strong style={{ color: "var(--warning)" }}>{domains.caution_domain}</strong>
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePerson }) => {
+  const [sub, setSub] = useState<"100yr" | "turning" | "calendar" | "monthly" | "daily" | "hourly">("100yr");
   const now = new Date();
-  const [focusDate, setFocusDate] = useState(now.toISOString().slice(0, 10));
+  const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const [focusDate, setFocusDate] = useState(localToday);
   const [nameDraft, setNameDraft] = useState(birth.name);
   const [data, setData] = useState<PredictionResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [selectedAge, setSelectedAge] = useState<number>(() => Math.max(0, Math.min(100, now.getFullYear() - birth.year)));
   const [yearFilter, setYearFilter] = useState<"all" | "peak" | "sadesati">("all");
+  const [selectedCalDay, setSelectedCalDay] = useState<CalendarDayScore | null>(null);
 
   useEffect(() => {
     setNameDraft(birth.name);
@@ -38,12 +102,14 @@ export const PredictionsTab: React.FC<Props> = ({ birth, onRenamePerson }) => {
   }, [birth]);
 
   const load = async () => {
+    const [y, m, d] = focusDate.split("-").map(Number);
+    if (!y || !m || !d) return;
     setLoading(true);
     setErr(null);
     try {
-      const [y, m, d] = focusDate.split("-").map(Number);
       const res = await calculatePredictions(birth, y, m, d);
       setData(res);
+      setSelectedCalDay(res.month_calendar.find((c) => c.date === res.focus_date) || res.month_calendar[0] || null);
     } catch (e) {
       setErr(String(e));
     } finally {
@@ -112,19 +178,40 @@ export const PredictionsTab: React.FC<Props> = ({ birth, onRenamePerson }) => {
         </div>
       </div>
 
-      {/* Sub-navigation: 100-Year | Monthly | Daily | Hourly */}
+      {/* Current 6-Area Life Bifurcation Banner */}
+      {data?.current_domains && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <div className="card-header">
+            <span>
+              6-Area Time Bifurcation ({data.focus_date.slice(0, 7)}) — {readerMode === "reader" ? "How Each Area of Life Flows Now" : "Dasha × Transit × BAV Domain Matrix"}
+            </span>
+            <span className="badge badge-accent">{data.active_dasha}</span>
+          </div>
+          <div className="card-body">
+            <DomainBifurcationGrid domains={data.current_domains} />
+          </div>
+        </div>
+      )}
+
+      {/* Sub-navigation: 100-Year | Turning Points | Action Calendar | Monthly | Daily | Hourly */}
       <div className="subtabs">
         <button className={`btn btn-sm ${sub === "100yr" ? "btn-active" : ""}`} onClick={() => setSub("100yr")}>
-          100-Year Life Chart (Age 0–100)
+          100-Year Life Chart
+        </button>
+        <button className={`btn btn-sm ${sub === "turning" ? "btn-active" : ""}`} onClick={() => setSub("turning")}>
+          Turning Points &amp; Double Transit
+        </button>
+        <button className={`btn btn-sm ${sub === "calendar" ? "btn-active" : ""}`} onClick={() => setSub("calendar")}>
+          Action Calendar (Heatmap)
         </button>
         <button className={`btn btn-sm ${sub === "monthly" ? "btn-active" : ""}`} onClick={() => setSub("monthly")}>
-          Monthly Forecast (12 Months)
+          Monthly (12 Mo)
         </button>
         <button className={`btn btn-sm ${sub === "daily" ? "btn-active" : ""}`} onClick={() => setSub("daily")}>
-          Daily Forecast (7 Days)
+          Daily (7 Days)
         </button>
         <button className={`btn btn-sm ${sub === "hourly" ? "btn-active" : ""}`} onClick={() => setSub("hourly")}>
-          Hourly Forecast (24 Hours)
+          Hourly (24 Hr)
         </button>
       </div>
 
@@ -211,6 +298,11 @@ export const PredictionsTab: React.FC<Props> = ({ birth, onRenamePerson }) => {
               </div>
               <div className="card-body">
                 <p style={{ marginBottom: 10, fontSize: 13 }}>{selectedYearEntry.summary}</p>
+                {selectedYearEntry.domains && (
+                  <div style={{ marginBottom: 10 }}>
+                    <DomainBifurcationGrid domains={selectedYearEntry.domains} />
+                  </div>
+                )}
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                   <span className="badge badge-accent">
                     Dasha: {selectedYearEntry.mahadasha} / {selectedYearEntry.antardasha}
@@ -298,6 +390,158 @@ export const PredictionsTab: React.FC<Props> = ({ birth, onRenamePerson }) => {
         </div>
       )}
 
+      {/* 1B. EXACT TURNING POINTS & DOUBLE TRANSIT TIMELINE */}
+      {sub === "turning" && data && (
+        <div className="grid-2">
+          <div className="card">
+            <div className="card-header">
+              <span>Exact Upcoming Turning Points (Next 15 Years)</span>
+              <span className="badge badge-accent">{data.turning_points.length} shifts</span>
+            </div>
+            <div style={{ maxHeight: 540, overflowY: "auto" }}>
+              {data.turning_points.map((tp, idx) => {
+                const isUp = tp.impact === "Upswing";
+                const isDown = tp.impact === "Caution Shift";
+                return (
+                  <div
+                    key={`${tp.date}-${idx}`}
+                    style={{
+                      padding: "10px 14px",
+                      borderBottom: "1px solid var(--border)",
+                      borderLeft: `4px solid ${isUp ? "var(--success)" : isDown ? "var(--danger)" : "var(--accent-2)"}`,
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                      <strong style={{ fontSize: 12.5 }}>{tp.title}</strong>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>{tp.date}</span>
+                        <span className={`badge ${isUp ? "badge-exalted" : isDown ? "badge-debilitated" : "badge-neutral"}`}>
+                          {tp.before_score} → {tp.after_score} ({tp.impact})
+                        </span>
+                      </div>
+                    </div>
+                    <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{tp.detail}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <span>Jupiter + Saturn Double Transit Windows (Next 12 Years)</span>
+              <span className="badge badge-own">Parashara Event Trigger</span>
+            </div>
+            <div style={{ maxHeight: 540, overflowY: "auto" }}>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Year</th>
+                    <th>Houses Triggered</th>
+                    <th>Life Theme</th>
+                    {readerMode === "astrologer" && <th>Ju / Sa</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.double_transits.map((dt) => (
+                    <tr key={dt.year}>
+                      <td className="mono" style={{ fontWeight: 700 }}>{dt.year}</td>
+                      <td className="mono" style={{ fontWeight: 600, color: "var(--accent)" }}>
+                        {dt.houses_activated.map((h) => `H${h}`).join(", ")}
+                      </td>
+                      <td style={{ whiteSpace: "normal", fontSize: 12 }}>{dt.theme}</td>
+                      {readerMode === "astrologer" && (
+                        <td className="mono" style={{ fontSize: 11 }}>
+                          {dt.jupiter_rashi} / {dt.saturn_rashi}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 1C. MONTHLY ACTION CALENDAR (GREEN / AMBER / RED HEATMAP) */}
+      {sub === "calendar" && data && (
+        <div>
+          <div className="card" style={{ marginBottom: 12 }}>
+            <div className="card-header">
+              <span>Monthly Action Heatmap — {data.focus_date.slice(0, 7)} (Click any date to inspect)</span>
+              <div style={{ display: "flex", gap: 6, fontSize: 11 }}>
+                <span className="badge badge-exalted">Peak (≥70)</span>
+                <span className="badge badge-warn">Steady (48–69)</span>
+                <span className="badge badge-debilitated">Caution (&lt;48)</span>
+              </div>
+            </div>
+            <div className="card-body">
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 6 }}>
+                {data.month_calendar.map((c) => {
+                  const bg =
+                    c.tier === "Peak"
+                      ? "var(--success-soft)"
+                      : c.tier === "Caution"
+                        ? "var(--danger-soft)"
+                        : "var(--bg-surface-2)";
+                  const isSel = selectedCalDay?.date === c.date;
+                  return (
+                    <div
+                      key={c.date}
+                      onClick={() => setSelectedCalDay(c)}
+                      style={{
+                        background: bg,
+                        border: isSel ? "2px solid var(--accent)" : "1px solid var(--border)",
+                        borderRadius: 6,
+                        padding: "7px 8px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 3 }}>
+                        <span className="mono" style={{ fontWeight: 700, fontSize: 12 }}>
+                          {c.day} <span style={{ fontWeight: 400, color: "var(--text-muted)", fontSize: 10 }}>{c.weekday}</span>
+                        </span>
+                        <span className={scoreBadge(c.score)} style={{ fontSize: 10, padding: "1px 5px" }}>
+                          {c.score}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 10, color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {c.chandrashtama ? "Chandrashtama" : c.tara_name} · {c.tithi}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {selectedCalDay && (
+            <div className="card" style={{ borderLeft: `4px solid ${scoreColor(selectedCalDay.score)}` }}>
+              <div className="card-header">
+                <span>
+                  {selectedCalDay.date} ({selectedCalDay.weekday}) — {selectedCalDay.tier} Day
+                </span>
+                <span className={scoreBadge(selectedCalDay.score)}>Score: {selectedCalDay.score} / 100</span>
+              </div>
+              <div className="card-body">
+                <p style={{ fontSize: 13, marginBottom: 8 }}>
+                  <strong>Best For:</strong> {selectedCalDay.best_for}
+                </p>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, fontSize: 11.5 }}>
+                  <span className="badge badge-neutral">Tithi: {selectedCalDay.tithi}</span>
+                  <span className="badge badge-own">Tara Bala: {selectedCalDay.tara_name}</span>
+                  <span className="badge badge-accent">Moon in H{selectedCalDay.moon_house} from Natal Moon</span>
+                  {selectedCalDay.chandrashtama && (
+                    <span className="badge badge-debilitated">Chandrashtama Active — Avoid Major Risks</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* 2. MONTHLY PREDICTIONS (12 Months) */}
       {sub === "monthly" && data && (
         <div className="grid-2">
@@ -316,6 +560,11 @@ export const PredictionsTab: React.FC<Props> = ({ birth, onRenamePerson }) => {
                 <div className="bar-track" style={{ marginBottom: 8 }}>
                   <div className="bar-fill" style={{ width: `${m.score}%`, background: scoreColor(m.score) }} />
                 </div>
+                {m.domains && (
+                  <div style={{ marginBottom: 8 }}>
+                    <DomainBifurcationGrid domains={m.domains} compact />
+                  </div>
+                )}
                 <p style={{ fontSize: 12.5 }}>{m.outlook}</p>
               </div>
             </div>

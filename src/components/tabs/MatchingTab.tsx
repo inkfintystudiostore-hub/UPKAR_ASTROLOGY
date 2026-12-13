@@ -39,7 +39,13 @@ export const MatchingTab: React.FC<Props> = ({ primaryBirth, savedCharts, chartS
     setLoading(true);
     setErr(null);
     try {
-      const res = await calculateMatch(primaryBirth, partnerB);
+      // Ensure both charts are compared using the same ayanamsha & node system
+      const syncedPartnerB: BirthData = {
+        ...partnerB,
+        ayanamsha: primaryBirth.ayanamsha,
+        node_type: primaryBirth.node_type,
+      };
+      const res = await calculateMatch(primaryBirth, syncedPartnerB);
       setResult(res);
     } catch (e) {
       setErr(String(e));

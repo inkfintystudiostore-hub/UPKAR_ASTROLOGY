@@ -224,7 +224,11 @@ pub fn compute_shadbala(
         let mut saptavargaja = 0.0;
         for d in [1, 2, 3, 7, 9, 12, 30] {
             let vr = varga_rashi(p.longitude, d);
-            let dig = planet_dignity(i, vr, p.degree_in_rashi);
+            let dig = if d == 1 {
+                planet_dignity(i, vr, p.degree_in_rashi)
+            } else {
+                varga_planet_dignity(i, vr)
+            };
             saptavargaja += match dig.as_str() {
                 "Moolatrikona" => 45.0,
                 "Own Sign" | "Exalted" => 30.0,
@@ -283,12 +287,24 @@ pub fn compute_shadbala(
             60.0 - shukla_paksha_bala
         };
         let paksha = if i == 1 { paksha * 2.0 } else { paksha };
-        let tribhaga = if i == 4 {
+        // Tribhaga Bala (BPHS): Jupiter always gets 60; one planet rules each 1/3rd of day or night (60 virupas)
+        // Day thirds: 0=Mercury(3), 1=Sun(0), 2=Saturn(6); Night thirds: 0=Moon(1), 1=Venus(5), 2=Mars(2)
+        let tribhaga_ruler = if is_day {
+            let day_dur = (sunset_jd - sunrise_jd).max(0.1);
+            let third = (((jd_ut - sunrise_jd) / (day_dur / 3.0)).floor() as usize).min(2);
+            [3usize, 0, 6][third]
+        } else {
+            let (night_start, night_dur) = if jd_ut > sunset_jd {
+                (sunset_jd, (sunrise_jd + 1.0 - sunset_jd).max(0.1))
+            } else {
+                let prev_ss = sunset_jd - 1.0;
+                (prev_ss, (sunrise_jd - prev_ss).max(0.1))
+            };
+            let third = (((jd_ut - night_start).max(0.0) / (night_dur / 3.0)).floor() as usize).min(2);
+            [1usize, 5, 2][third]
+        };
+        let tribhaga = if i == 4 || i == tribhaga_ruler {
             60.0
-        } else if is_day && matches!(i, 3 | 0 | 6) {
-            20.0
-        } else if !is_day && matches!(i, 1 | 5 | 2) {
-            20.0
         } else {
             0.0
         };

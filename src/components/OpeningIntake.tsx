@@ -74,7 +74,9 @@ export const OpeningIntake: React.FC<Props> = ({
         latitude,
         longitude,
         altitude,
-        place: place.trim() || `${latitude.toFixed(4)}N, ${longitude.toFixed(4)}E`,
+        place:
+          place.trim() ||
+          `${Math.abs(latitude).toFixed(4)}°${latitude >= 0 ? "N" : "S"}, ${Math.abs(longitude).toFixed(4)}°${longitude >= 0 ? "E" : "W"}`,
         ayanamsha,
         node_type: nodeType,
       },
@@ -84,6 +86,7 @@ export const OpeningIntake: React.FC<Props> = ({
 
   const handleImportJhd = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     setErr(null);
     try {
@@ -218,6 +221,7 @@ export const OpeningIntake: React.FC<Props> = ({
                   <option value="KP">Krishnamurti (KP)</option>
                   <option value="Raman">B.V. Raman</option>
                   <option value="Yukteswar">Sri Yukteswar</option>
+                  <option value="FaganBradley">Fagan / Bradley</option>
                 </select>
               </div>
 

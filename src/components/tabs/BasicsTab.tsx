@@ -1,10 +1,12 @@
 import React, { useState } from "react";
-import type { ChartCalculationResponse, ChartStyle } from "../../types/jyotish";
+import type { ChartCalculationResponse, ChartStyle, ReaderMode } from "../../types/jyotish";
 import { ChartView } from "../charts/ChartView";
+import { HousePlanetInspector } from "../charts/HousePlanetInspector";
 
 interface Props {
   data: ChartCalculationResponse;
   chartStyle: ChartStyle;
+  readerMode: ReaderMode;
 }
 
 function dignityBadgeClass(d: string): string {
@@ -15,9 +17,11 @@ function dignityBadgeClass(d: string): string {
   return "badge badge-neutral";
 }
 
-export const BasicsTab: React.FC<Props> = ({ data, chartStyle }) => {
+export const BasicsTab: React.FC<Props> = ({ data, chartStyle, readerMode }) => {
   const [secondVarga, setSecondVarga] = useState("D9");
   const [showSav, setShowSav] = useState(false);
+  const [selectedHouse, setSelectedHouse] = useState<number>(1);
+  const [selectedPlanetId, setSelectedPlanetId] = useState<string | null>(null);
 
   const d1 = data.vargas[0];
   const d2Chart = data.vargas.find((v) => v.code === secondVarga) || data.vargas[8] || d1;
@@ -26,13 +30,33 @@ export const BasicsTab: React.FC<Props> = ({ data, chartStyle }) => {
 
   return (
     <div>
+      {/* Interactive House & Planet Reader (Click any House or Planet in D-1 below) */}
+      <HousePlanetInspector
+        data={data}
+        selectedHouse={selectedHouse}
+        selectedPlanetId={selectedPlanetId}
+        readerMode={readerMode}
+        onSelectHouse={(h) => setSelectedHouse(h)}
+        onSelectPlanet={(id) => setSelectedPlanetId(id)}
+      />
+
       {/* Top Row: D1 Chart + Selectable Varga Chart + Panchanga */}
       <div className="grid-basics">
         <ChartView
           chart={d1}
           style={chartStyle}
           sav={showSav ? data.ashtakavarga.sav : undefined}
-          title="Rashi (D-1)"
+          title="Rashi (D-1) · Click any House or Planet"
+          selectedHouse={selectedPlanetId ? null : selectedHouse}
+          onSelectHouse={(h) => {
+            setSelectedPlanetId(null);
+            setSelectedHouse(h);
+          }}
+          onSelectPlanet={(id) => {
+            setSelectedPlanetId(id);
+            const found = data.planets.find((pl) => pl.id === id);
+            if (found) setSelectedHouse(found.house);
+          }}
           headerRight={
             <label style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, fontWeight: 500, cursor: "pointer" }}>
               <input

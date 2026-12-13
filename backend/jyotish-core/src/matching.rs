@@ -23,23 +23,28 @@ pub fn compute_match(person_a: &BirthData, person_b: &BirthData) -> Result<Match
     };
     let v_score = if varna(r_b) >= varna(r_a) { 1.0 } else { 0.0 };
 
-    // 2. Vashya (Max 2): 0=Chatushpada(0,1,8,9), 1=Manava(2,5,6,10), 2=Jalachara(3,11), 3=Vanachara(4), 4=Keeta(7)
-    let vashya_grp = |r: usize| match r {
-        0 | 1 | 8 | 9 => 0,
-        2 | 5 | 6 | 10 => 1,
-        3 | 11 => 2,
-        4 => 3,
-        _ => 4,
+    // 2. Vashya (Max 2): 0=Chatushpada, 1=Manava, 2=Jalachara, 3=Vanachara, 4=Keeta
+    // Classical degree splits: Sagittarius 0-15 Manava / 15-30 Chatushpada; Capricorn 0-15 Chatushpada / 15-30 Jalachara
+    let vashya_grp = |r: usize, deg: f64| match r {
+        0 | 1 => 0,                                       // Aries, Taurus -> Chatushpada
+        2 | 5 | 6 | 10 => 1,                              // Gemini, Virgo, Libra, Aquarius -> Manava
+        3 | 11 => 2,                                      // Cancer, Pisces -> Jalachara
+        4 => 3,                                           // Leo -> Vanachara
+        7 => 4,                                           // Scorpio -> Keeta
+        8 => if deg < 15.0 { 1 } else { 0 },              // Sagittarius split
+        _ => if deg < 15.0 { 0 } else { 2 },              // Capricorn split
     };
-    let vg_a = vashya_grp(r_a);
-    let vg_b = vashya_grp(r_b);
-    let vashya_score = if vg_a == vg_b {
-        2.0
-    } else if (vg_a == 1 && vg_b == 0) || (vg_a == 0 && vg_b == 1) || (vg_a == 2 && vg_b == 1) {
-        1.0
-    } else {
-        0.5
-    };
+    let vg_a = vashya_grp(r_a, m_a.degree_in_rashi);
+    let vg_b = vashya_grp(r_b, m_b.degree_in_rashi);
+    // Classical 5x5 Vashya score matrix [Chatushpada, Manava, Jalachara, Vanachara, Keeta]
+    const VASHYA_MATRIX: [[f64; 5]; 5] = [
+        [2.0, 1.0, 1.0, 0.0, 1.0], // Chatushpada
+        [1.0, 2.0, 0.5, 0.0, 1.0], // Manava
+        [1.0, 0.5, 2.0, 1.0, 1.0], // Jalachara
+        [0.0, 0.0, 1.0, 2.0, 0.0], // Vanachara
+        [1.0, 1.0, 1.0, 0.0, 2.0], // Keeta
+    ];
+    let vashya_score = VASHYA_MATRIX[vg_a][vg_b];
 
     // 3. Tara (Max 3): count from A to B and B to A mod 9; auspicious = 1,2,4,6,8,0 (1-indexed: 1,2,4,6,8,9)
     let t1 = ((n_b + 27 - n_a) % 27) % 9;
@@ -121,7 +126,7 @@ pub fn compute_match(person_a: &BirthData, person_b: &BirthData) -> Result<Match
         KootaScore { name: "Yoni".into(), obtained: yoni_score, max: 4.0, note: "Instinctive & physical compatibility".into() },
         KootaScore { name: "Graha Maitri".into(), obtained: maitri_score, max: 5.0, note: format!("{} & {} planetary friendship", PLANET_NAMES[la], PLANET_NAMES[lb]) },
         KootaScore { name: "Gana".into(), obtained: gana_score, max: 6.0, note: "Temperament & daily nature".into() },
-        KootaScore { name: "Bhakoot".into(), obtained: bhakoot_score, max: 7.0, note: format!("Moon signs {}/{} apart", dist, 14 - dist) },
+        KootaScore { name: "Bhakoot".into(), obtained: bhakoot_score, max: 7.0, note: format!("Moon signs {}/{} apart", dist, if dist == 1 { 1 } else { 14 - dist }) },
         KootaScore { name: "Nadi".into(), obtained: nadi_score, max: 8.0, note: format!("{} vs {}", nadi_names[na], nadi_names[nb]) },
     ];
 

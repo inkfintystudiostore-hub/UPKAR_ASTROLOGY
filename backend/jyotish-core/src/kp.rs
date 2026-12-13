@@ -1,7 +1,7 @@
 use swisseph::{CalcFlags, Ephemeris, HouseSystem};
 
 use crate::constants::*;
-use crate::models::{KpCuspEntry, KpPlanetEntry, KpResult, PlanetPosition};
+use crate::models::{DashaPeriod, KpCuspEntry, KpPlanetEntry, KpResult, KpTopicEvaluation, PlanetPosition};
 
 const VIM_ORDER: [(&str, f64); 9] = [
     ("Ketu", 7.0),
@@ -87,6 +87,7 @@ pub fn compute_kp(
     lon: f64,
     planets: &[PlanetPosition],
     vara_lord: &str,
+    vim_mahas: &[DashaPeriod],
 ) -> Result<KpResult, String> {
     let houses = eph
         .houses_ex2(jd_ut, CalcFlags::SIDEREAL, lat, lon, HouseSystem::Placidus)
@@ -188,9 +189,98 @@ pub fn compute_kp(
         format!("Moon Sub: {mo_sub}"),
     ];
 
+    // KP Life-Promise & Timing Evaluator (5 Core Topics via Cusp Sub-Lord rules)
+    let topic_specs: [(&str, usize, &[usize], &[usize]); 5] = [
+        ("Career & Promotion", 10, &[2, 6, 10, 11], &[5, 8, 12]),
+        ("Marriage & Partnership", 7, &[2, 7, 11], &[1, 6, 10]),
+        ("Foreign Travel & Settlement", 12, &[3, 9, 12], &[2, 4, 11]),
+        ("Property, Home & Vehicles", 4, &[4, 11, 12], &[3, 5, 8]),
+        ("Health & Vitality", 1, &[1, 5, 11], &[6, 8, 12]),
+    ];
+
+    let sig_map: std::collections::HashMap<String, Vec<usize>> = kp_planets
+        .iter()
+        .map(|kp| (kp.planet.clone(), kp.significators.clone()))
+        .collect();
+
+    let mut topic_evaluations = Vec::with_capacity(5);
+    for (topic, cusp_num, support, negate) in topic_specs {
+        let sub_lord = cusps[cusp_num - 1].sub_lord.clone();
+        let sigs = sig_map.get(&sub_lord).cloned().unwrap_or_default();
+
+        let sup_hits = sigs.iter().filter(|h| support.contains(h)).count();
+        let neg_hits = sigs.iter().filter(|h| negate.contains(h)).count();
+
+        let promise = if sup_hits >= 2 && sup_hits > neg_hits {
+            "Strong Promise"
+        } else if sup_hits >= 1 && sup_hits >= neg_hits {
+            "Moderate Promise"
+        } else if sup_hits >= 1 {
+            "Mixed / Delayed"
+        } else {
+            "Needs Effort / Delayed"
+        };
+
+        // Find current or next upcoming Vimshottari MD/AD period whose lord signifies supporting houses
+        let mut timing_window = "Active across favorable Antardashas".to_string();
+        let mut seen_current = false;
+        'outer: for md in vim_mahas {
+            if md.is_current {
+                seen_current = true;
+            }
+            if !seen_current && !vim_mahas.iter().all(|m| !m.is_current) {
+                continue;
+            }
+            let md_sigs = sig_map.get(&md.lord);
+            let md_supports = md_sigs.is_some_and(|s| s.iter().any(|h| support.contains(h)));
+            for ad in &md.sub_periods {
+                if md.is_current && !ad.is_current {
+                    // Skip past Antardashas inside current MD
+                    if let Some(cur_ad) = md.sub_periods.iter().find(|a| a.is_current) {
+                        if ad.end_jd < cur_ad.start_jd {
+                            continue;
+                        }
+                    }
+                }
+                let ad_supports = sig_map
+                    .get(&ad.lord)
+                    .is_some_and(|s| s.iter().any(|h| support.contains(h)));
+                if (md_supports && ad_supports) || (ad_supports && sup_hits >= 1) {
+                    timing_window = format!(
+                        "{}–{} ({} → {})",
+                        md.lord, ad.lord, ad.start_date, ad.end_date
+                    );
+                    break 'outer;
+                }
+            }
+        }
+
+        let sig_str = sigs
+            .iter()
+            .map(|h| format!("H{h}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let summary = format!(
+            "H{cusp_num} Cusp Sub-Lord is {sub_lord}, signifying [{sig_str}]. {promise} for {} — key window: {timing_window}.",
+            topic.to_lowercase()
+        );
+
+        topic_evaluations.push(KpTopicEvaluation {
+            topic: topic.to_string(),
+            primary_cusp: cusp_num,
+            sub_lord,
+            supporting_houses: support.to_vec(),
+            signified_houses: sigs,
+            promise: promise.to_string(),
+            timing_window,
+            summary,
+        });
+    }
+
     Ok(KpResult {
         cusps,
         planets: kp_planets,
         ruling_planets,
+        topic_evaluations,
     })
 }
