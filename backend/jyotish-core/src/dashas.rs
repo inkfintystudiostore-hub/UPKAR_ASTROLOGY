@@ -89,7 +89,8 @@ fn system_lords_and_total(system_name: &str) -> (&'static [(&'static str, f64)],
     }
 }
 
-/// Build Levels 1-3 (Mahadasha -> Antardasha -> Pratyantardasha) using exact fractional Julian Days
+/// Build Levels 1-3 (Mahadasha -> Antardasha -> Pratyantardasha) using exact fractional Julian Days,
+/// automatically looping cycles until at least `min_span_years` (100+ years) from birth are covered.
 fn build_nakshatra_dasha_jd(
     birth_jd: f64,
     now_jd: f64,
@@ -98,12 +99,15 @@ fn build_nakshatra_dasha_jd(
     start_idx: usize,
     balance_fraction: f64,
     total_years: f64,
+    min_span_years: f64,
 ) -> Vec<DashaPeriod> {
     let n = lords.len();
+    let target_end_jd = birth_jd + min_span_years * DAYS_PER_YEAR;
     let mut cursor = birth_jd;
-    let mut mahas = Vec::with_capacity(n);
+    let mut mahas = Vec::new();
+    let mut step = 0usize;
 
-    for step in 0..n {
+    while cursor < target_end_jd && step < 40 {
         let idx = (start_idx + step) % n;
         let (lord, full_yrs) = lords[idx];
         let md_yrs = if step == 0 {
@@ -192,6 +196,7 @@ fn build_nakshatra_dasha_jd(
             sub_periods: ads,
         });
         cursor = md_end;
+        step += 1;
     }
     mahas
 }
@@ -445,10 +450,13 @@ fn build_rashi_dasha(
     order_and_years: &[(usize, f64)],
     direct_sub: bool,
 ) -> Vec<DashaPeriod> {
+    let target_end_jd = birth_jd + 100.0 * DAYS_PER_YEAR;
     let mut cursor = birth_jd;
-    let mut mahas = Vec::with_capacity(order_and_years.len());
+    let mut mahas = Vec::new();
+    let mut step = 0usize;
 
-    for &(rashi, yrs) in order_and_years {
+    while cursor < target_end_jd && step < 36 {
+        let (rashi, yrs) = order_and_years[step % order_and_years.len()];
         let md_start = cursor;
         let md_end = md_start + yrs * DAYS_PER_YEAR;
         let md_current = now_jd >= md_start && now_jd < md_end;
@@ -456,11 +464,11 @@ fn build_rashi_dasha(
         let ad_yrs = yrs / 12.0;
         let mut ad_cursor = md_start;
         let mut ads = Vec::with_capacity(12);
-        for step in 0..12 {
+        for sub_step in 0..12 {
             let sub_rashi = if direct_sub {
-                (rashi + step) % 12
+                (rashi + sub_step) % 12
             } else {
-                (rashi + 12 - step) % 12
+                (rashi + 12 - sub_step) % 12
             };
             let ad_start = ad_cursor;
             let ad_end = ad_start + ad_yrs * DAYS_PER_YEAR;
@@ -492,6 +500,7 @@ fn build_rashi_dasha(
             sub_periods: ads,
         });
         cursor = md_end;
+        step += 1;
     }
     mahas
 }
@@ -522,15 +531,16 @@ pub fn compute_all_dashas(
             nak_idx % 9,
             balance,
             120.0,
+            100.0,
         ),
     };
 
-    // 2. Yogini Dasha (36 years)
+    // 2. Yogini Dasha (36 years x 3 cycles = 100+ years)
     let yogini_start = (nak_idx + 3) % 8;
     let yogini = DashaSystemResult {
         system_name: "Yogini Dasha".to_string(),
-        description: "36-year rapid timing cycle from Moon's Nakshatra (5-level)".to_string(),
-        total_years: 36.0,
+        description: "36-year rapid timing cycle repeated for 100+ years (5-level)".to_string(),
+        total_years: 108.0,
         mahadashas: build_nakshatra_dasha_jd(
             birth_jd,
             now_jd,
@@ -539,15 +549,16 @@ pub fn compute_all_dashas(
             yogini_start,
             balance,
             36.0,
+            100.0,
         ),
     };
 
-    // 3. Ashtottari Dasha (108 years)
+    // 3. Ashtottari Dasha (108 years, guaranteed 100+ years)
     let from_ardra = (nak_idx + 27 - 5) % 27;
     let asht_start = (from_ardra * 8 / 27) % 8;
     let ashtottari = DashaSystemResult {
         system_name: "Ashtottari Dasha".to_string(),
-        description: "108-year conditional dasha (5-level precision)".to_string(),
+        description: "108-year conditional dasha covering 100+ years (5-level)".to_string(),
         total_years: 108.0,
         mahadashas: build_nakshatra_dasha_jd(
             birth_jd,
@@ -557,6 +568,7 @@ pub fn compute_all_dashas(
             asht_start,
             balance,
             108.0,
+            100.0,
         ),
     };
 
@@ -662,5 +674,5 @@ pub fn compute_mudda_dasha(start_date: NaiveDate, moon_lon: f64) -> Vec<DashaPer
         ("Saturn", 19.0 / 120.0),
         ("Mercury", 17.0 / 120.0),
     ];
-    build_nakshatra_dasha_jd(start_jd, now_jd, 0.0, &mudda_lords, nak_idx % 9, balance, 1.0)
+    build_nakshatra_dasha_jd(start_jd, now_jd, 0.0, &mudda_lords, nak_idx % 9, balance, 1.0, 0.999)
 }

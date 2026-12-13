@@ -17,6 +17,7 @@ function fmtSpanDuration(years: number): string {
 
 export const DashasTab: React.FC<Props> = ({ data }) => {
   const [sysIdx, setSysIdx] = useState(0);
+  const [viewMode, setViewMode] = useState<"drill" | "100yr">("drill");
   const [mdIdx, setMdIdx] = useState(0);
   const [adIdx, setAdIdx] = useState(0);
   const [pdIdx, setPdIdx] = useState(0);
@@ -28,8 +29,12 @@ export const DashasTab: React.FC<Props> = ({ data }) => {
 
   const system = data.dashas[sysIdx] || data.dashas[0];
   const isNakshatra5Level = !system.system_name.includes("Chara") && !system.system_name.includes("Narayana");
+  const birthJd = system.mahadashas[0]?.start_jd || 0;
+  const ageAt = (jd?: number) => {
+    if (!jd || !birthJd) return "0.0";
+    return Math.max(0, (jd - birthJd) / 365.2425).toFixed(1);
+  };
 
-  // Auto-select currently running MD -> AD -> PD when switching system or chart
   useEffect(() => {
     const curMd = system.mahadashas.findIndex((m) => m.is_current);
     const chosenMd = curMd >= 0 ? curMd : 0;
@@ -51,7 +56,6 @@ export const DashasTab: React.FC<Props> = ({ data }) => {
   const pratyantars = selectedAd?.sub_periods || [];
   const selectedPd: DashaPeriod | undefined = pratyantars[pdIdx];
 
-  // Fetch Level 4 (Sookshma) & Level 5 (Prana) on demand for the selected Pratyantardasha
   useEffect(() => {
     if (!isNakshatra5Level || !selectedPd || !selectedPd.start_jd || !selectedPd.end_jd) {
       setSookshmas([]);
@@ -91,6 +95,9 @@ export const DashasTab: React.FC<Props> = ({ data }) => {
   const selectedSookshma = sookshmas[sdIdx];
   const pranas = selectedSookshma?.sub_periods || [];
   const chain = data.active_dasha_chain;
+  const totalSpanYrs = system.mahadashas.length
+    ? Math.round(((system.mahadashas[system.mahadashas.length - 1].end_jd || 0) - birthJd) / 365.2425)
+    : 100;
 
   return (
     <div>
@@ -132,180 +139,271 @@ export const DashasTab: React.FC<Props> = ({ data }) => {
         </div>
       </div>
 
-      {/* System Switcher */}
-      <div className="subtabs">
-        {data.dashas.map((ds, i) => (
+      {/* System Switcher + View Mode Toggle */}
+      <div className="subtabs" style={{ justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {data.dashas.map((ds, i) => (
+            <button
+              key={ds.system_name}
+              className={`btn btn-sm ${i === sysIdx ? "btn-active" : ""}`}
+              onClick={() => setSysIdx(i)}
+            >
+              {ds.system_name}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ display: "flex", gap: 6 }}>
           <button
-            key={ds.system_name}
-            className={`btn btn-sm ${i === sysIdx ? "btn-active" : ""}`}
-            onClick={() => setSysIdx(i)}
+            className={`btn btn-sm ${viewMode === "drill" ? "btn-active" : ""}`}
+            onClick={() => setViewMode("drill")}
           >
-            {ds.system_name}
+            5-Level Drill-Down
           </button>
-        ))}
+          <button
+            className={`btn btn-sm ${viewMode === "100yr" ? "btn-active" : ""}`}
+            onClick={() => setViewMode("100yr")}
+          >
+            100-Year Full Schedule ({totalSpanYrs}y)
+          </button>
+        </div>
       </div>
 
-      {/* 5-Column Drill-Down (MD -> AD -> PD -> Sookshma -> Prana) */}
-      <div className={isNakshatra5Level ? "dasha-grid-5" : "dasha-grid-2"}>
-        {/* Level 1: Mahadasha */}
+      {viewMode === "100yr" ? (
         <div className="card">
           <div className="card-header">
-            <span>1. Mahadasha</span>
-            <span className="badge badge-neutral">{system.total_years}y</span>
+            <span>
+              {system.system_name} — Complete 100-Year Schedule for {data.birth_data.name} (Age 0 → {totalSpanYrs} yrs)
+            </span>
+            <span className="badge badge-neutral">{system.mahadashas.length} Mahadashas</span>
           </div>
-          <div style={{ maxHeight: 460, overflowY: "auto" }}>
-            {system.mahadashas.map((m, i) => (
-              <div
-                key={`${m.lord}-${i}`}
-                className={`dasha-row ${m.is_current ? "current" : ""} ${i === mdIdx ? "selected" : ""}`}
-                onClick={() => {
-                  setMdIdx(i);
-                  setAdIdx(0);
-                  setPdIdx(0);
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 12.5 }}>
-                    {m.lord} {m.is_current && <span className="badge badge-accent">Now</span>}
-                  </div>
-                  <div className="mono" style={{ fontSize: 10.5, color: "var(--text-secondary)" }}>
-                    {m.start_date} → {m.end_date}
-                  </div>
-                </div>
-                <span className="mono" style={{ fontSize: 10.5, color: "var(--text-muted)" }}>
-                  {fmtSpanDuration(m.duration_years)}
-                </span>
-              </div>
-            ))}
+          <div style={{ overflowX: "auto", maxHeight: 560, overflowY: "auto" }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Mahadasha</th>
+                  <th>Antardasha</th>
+                  <th>Age Span</th>
+                  <th>Start Date</th>
+                  <th>End Date</th>
+                  <th>Duration</th>
+                  <th>Drill Down</th>
+                </tr>
+              </thead>
+              <tbody>
+                {system.mahadashas.map((md, mi) =>
+                  md.sub_periods.map((ad, ai) => (
+                    <tr
+                      key={`${mi}-${ai}`}
+                      style={{
+                        background: ad.is_current
+                          ? "var(--accent-soft)"
+                          : ai === 0
+                            ? "var(--bg-surface-2)"
+                            : undefined,
+                      }}
+                    >
+                      <td style={{ fontWeight: 700 }}>
+                        {md.lord} {md.is_current && ai === 0 && <span className="badge badge-accent">Now</span>}
+                      </td>
+                      <td style={{ fontWeight: ad.is_current ? 700 : 500 }}>
+                        {ad.lord} {ad.is_current && <span className="badge badge-exalted">Active</span>}
+                      </td>
+                      <td className="mono">
+                        {ageAt(ad.start_jd)}y → {ageAt(ad.end_jd)}y
+                      </td>
+                      <td className="mono">{ad.start_date}</td>
+                      <td className="mono">{ad.end_date}</td>
+                      <td className="mono">{fmtSpanDuration(ad.duration_years)}</td>
+                      <td>
+                        <button
+                          className="btn btn-sm"
+                          onClick={() => {
+                            setMdIdx(mi);
+                            setAdIdx(ai);
+                            setPdIdx(0);
+                            setViewMode("drill");
+                          }}
+                        >
+                          PD / Sookshma / Prana →
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
-
-        {/* Level 2: Antardasha */}
-        <div className="card">
-          <div className="card-header">
-            <span>2. Antardasha ({selectedMd?.lord})</span>
-          </div>
-          <div style={{ maxHeight: 460, overflowY: "auto" }}>
-            {antardashas.map((a, i) => (
-              <div
-                key={`${a.lord}-${i}`}
-                className={`dasha-row ${a.is_current ? "current" : ""} ${i === adIdx ? "selected" : ""}`}
-                onClick={() => {
-                  setAdIdx(i);
-                  setPdIdx(0);
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: 12.5 }}>
-                    {a.lord} {a.is_current && <span className="badge badge-accent">Now</span>}
-                  </div>
-                  <div className="mono" style={{ fontSize: 10.5, color: "var(--text-secondary)" }}>
-                    {a.start_date} → {a.end_date}
-                  </div>
-                </div>
-                <span className="mono" style={{ fontSize: 10.5, color: "var(--text-muted)" }}>
-                  {fmtSpanDuration(a.duration_years)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Level 3: Pratyantardasha */}
-        {isNakshatra5Level && (
+      ) : (
+        /* 5-Column Drill-Down (MD -> AD -> PD -> Sookshma -> Prana) */
+        <div className={isNakshatra5Level ? "dasha-grid-5" : "dasha-grid-2"}>
+          {/* Level 1: Mahadasha */}
           <div className="card">
             <div className="card-header">
-              <span>3. Pratyantardasha ({selectedAd?.lord})</span>
+              <span>1. Mahadasha</span>
+              <span className="badge badge-neutral">{totalSpanYrs}y</span>
             </div>
             <div style={{ maxHeight: 460, overflowY: "auto" }}>
-              {pratyantars.map((pd, i) => (
+              {system.mahadashas.map((m, i) => (
                 <div
-                  key={`${pd.lord}-${i}`}
-                  className={`dasha-row ${pd.is_current ? "current" : ""} ${i === pdIdx ? "selected" : ""}`}
-                  onClick={() => setPdIdx(i)}
+                  key={`${m.lord}-${i}`}
+                  className={`dasha-row ${m.is_current ? "current" : ""} ${i === mdIdx ? "selected" : ""}`}
+                  onClick={() => {
+                    setMdIdx(i);
+                    setAdIdx(0);
+                    setPdIdx(0);
+                  }}
                 >
                   <div>
-                    <div style={{ fontWeight: 600, fontSize: 12.5 }}>
-                      {pd.lord} {pd.is_current && <span className="badge badge-accent">Now</span>}
+                    <div style={{ fontWeight: 700, fontSize: 12.5 }}>
+                      {m.lord} {m.is_current && <span className="badge badge-accent">Now</span>}
                     </div>
                     <div className="mono" style={{ fontSize: 10.5, color: "var(--text-secondary)" }}>
-                      {pd.start_date} → {pd.end_date}
+                      {m.start_date} → {m.end_date}
+                    </div>
+                    <div className="mono" style={{ fontSize: 10, color: "var(--text-muted)" }}>
+                      Age {ageAt(m.start_jd)}y → {ageAt(m.end_jd)}y
                     </div>
                   </div>
                   <span className="mono" style={{ fontSize: 10.5, color: "var(--text-muted)" }}>
-                    {fmtSpanDuration(pd.duration_years)}
+                    {fmtSpanDuration(m.duration_years)}
                   </span>
                 </div>
               ))}
             </div>
           </div>
-        )}
 
-        {/* Level 4: Sookshma Dasha */}
-        {isNakshatra5Level && (
+          {/* Level 2: Antardasha */}
           <div className="card">
             <div className="card-header">
-              <span>4. Sookshma ({selectedPd?.lord})</span>
+              <span>2. Antardasha ({selectedMd?.lord})</span>
             </div>
             <div style={{ maxHeight: 460, overflowY: "auto" }}>
-              {loadingSub ? (
-                <div style={{ padding: 14, color: "var(--text-muted)" }}>Computing Sookshma...</div>
-              ) : (
-                sookshmas.map((s, i) => (
+              {antardashas.map((a, i) => (
+                <div
+                  key={`${a.lord}-${i}`}
+                  className={`dasha-row ${a.is_current ? "current" : ""} ${i === adIdx ? "selected" : ""}`}
+                  onClick={() => {
+                    setAdIdx(i);
+                    setPdIdx(0);
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 12.5 }}>
+                      {a.lord} {a.is_current && <span className="badge badge-accent">Now</span>}
+                    </div>
+                    <div className="mono" style={{ fontSize: 10.5, color: "var(--text-secondary)" }}>
+                      {a.start_date} → {a.end_date}
+                    </div>
+                    <div className="mono" style={{ fontSize: 10, color: "var(--text-muted)" }}>
+                      Age {ageAt(a.start_jd)}y → {ageAt(a.end_jd)}y
+                    </div>
+                  </div>
+                  <span className="mono" style={{ fontSize: 10.5, color: "var(--text-muted)" }}>
+                    {fmtSpanDuration(a.duration_years)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Level 3: Pratyantardasha */}
+          {isNakshatra5Level && (
+            <div className="card">
+              <div className="card-header">
+                <span>3. Pratyantardasha ({selectedAd?.lord})</span>
+              </div>
+              <div style={{ maxHeight: 460, overflowY: "auto" }}>
+                {pratyantars.map((pd, i) => (
                   <div
-                    key={`${s.lord}-${i}`}
-                    className={`dasha-row ${s.is_current ? "current" : ""} ${i === sdIdx ? "selected" : ""}`}
-                    onClick={() => setSdIdx(i)}
+                    key={`${pd.lord}-${i}`}
+                    className={`dasha-row ${pd.is_current ? "current" : ""} ${i === pdIdx ? "selected" : ""}`}
+                    onClick={() => setPdIdx(i)}
                   >
                     <div>
                       <div style={{ fontWeight: 600, fontSize: 12.5 }}>
-                        {s.lord} {s.is_current && <span className="badge badge-accent">Now</span>}
+                        {pd.lord} {pd.is_current && <span className="badge badge-accent">Now</span>}
                       </div>
-                      <div className="mono" style={{ fontSize: 10, color: "var(--text-secondary)" }}>
-                        {s.start_datetime}
-                        <br />→ {s.end_datetime}
+                      <div className="mono" style={{ fontSize: 10.5, color: "var(--text-secondary)" }}>
+                        {pd.start_date} → {pd.end_date}
                       </div>
                     </div>
                     <span className="mono" style={{ fontSize: 10.5, color: "var(--text-muted)" }}>
-                      {fmtSpanDuration(s.duration_years)}
+                      {fmtSpanDuration(pd.duration_years)}
                     </span>
                   </div>
-                ))
-              )}
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Level 5: Prana Dasha */}
-        {isNakshatra5Level && (
-          <div className="card">
-            <div className="card-header">
-              <span>5. Prana ({selectedSookshma?.lord || "—"})</span>
+          {/* Level 4: Sookshma Dasha */}
+          {isNakshatra5Level && (
+            <div className="card">
+              <div className="card-header">
+                <span>4. Sookshma ({selectedPd?.lord})</span>
+              </div>
+              <div style={{ maxHeight: 460, overflowY: "auto" }}>
+                {loadingSub ? (
+                  <div style={{ padding: 14, color: "var(--text-muted)" }}>Computing Sookshma...</div>
+                ) : (
+                  sookshmas.map((s, i) => (
+                    <div
+                      key={`${s.lord}-${i}`}
+                      className={`dasha-row ${s.is_current ? "current" : ""} ${i === sdIdx ? "selected" : ""}`}
+                      onClick={() => setSdIdx(i)}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 12.5 }}>
+                          {s.lord} {s.is_current && <span className="badge badge-accent">Now</span>}
+                        </div>
+                        <div className="mono" style={{ fontSize: 10, color: "var(--text-secondary)" }}>
+                          {s.start_datetime}
+                          <br />→ {s.end_datetime}
+                        </div>
+                      </div>
+                      <span className="mono" style={{ fontSize: 10.5, color: "var(--text-muted)" }}>
+                        {fmtSpanDuration(s.duration_years)}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
-            <div style={{ maxHeight: 460, overflowY: "auto" }}>
-              {pranas.map((pr, i) => (
-                <div
-                  key={`${pr.lord}-${i}`}
-                  className={`dasha-row ${pr.is_current ? "current" : ""}`}
-                >
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 12.5 }}>
-                      {pr.lord} {pr.is_current && <span className="badge badge-accent">Now</span>}
+          )}
+
+          {/* Level 5: Prana Dasha */}
+          {isNakshatra5Level && (
+            <div className="card">
+              <div className="card-header">
+                <span>5. Prana ({selectedSookshma?.lord || "—"})</span>
+              </div>
+              <div style={{ maxHeight: 460, overflowY: "auto" }}>
+                {pranas.map((pr, i) => (
+                  <div
+                    key={`${pr.lord}-${i}`}
+                    className={`dasha-row ${pr.is_current ? "current" : ""}`}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 12.5 }}>
+                        {pr.lord} {pr.is_current && <span className="badge badge-accent">Now</span>}
+                      </div>
+                      <div className="mono" style={{ fontSize: 10, color: "var(--text-secondary)" }}>
+                        {pr.start_datetime}
+                        <br />→ {pr.end_datetime}
+                      </div>
                     </div>
-                    <div className="mono" style={{ fontSize: 10, color: "var(--text-secondary)" }}>
-                      {pr.start_datetime}
-                      <br />→ {pr.end_datetime}
-                    </div>
+                    <span className="mono" style={{ fontSize: 10.5, color: "var(--text-muted)" }}>
+                      {fmtSpanDuration(pr.duration_years)}
+                    </span>
                   </div>
-                  <span className="mono" style={{ fontSize: 10.5, color: "var(--text-muted)" }}>
-                    {fmtSpanDuration(pr.duration_years)}
-                  </span>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

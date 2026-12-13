@@ -254,6 +254,17 @@ mod tests {
         let p_sum: f64 = first_s.sub_periods.iter().map(|p| p.end_jd - p.start_jd).sum();
         assert!((p_sum - (first_s.end_jd - first_s.start_jd)).abs() < 1e-6);
 
+        // Verify every single one of the 5 Dasha systems spans >= 100 years from birth
+        for ds in &res.dashas {
+            let span_days = ds.mahadashas.last().unwrap().end_jd - ds.mahadashas.first().unwrap().start_jd;
+            assert!(
+                span_days >= 100.0 * 365.2425 - 1.0,
+                "{} only spanned {:.1} years",
+                ds.system_name,
+                span_days / 365.2425
+            );
+        }
+
         // Verify Character Profile element & modality totals == 100%
         let elem_sum: u8 = res.character.elements.iter().map(|e| e.percent).sum();
         let mod_sum: u8 = res.character.modalities.iter().map(|m| m.percent).sum();
