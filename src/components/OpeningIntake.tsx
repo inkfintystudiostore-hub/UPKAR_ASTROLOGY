@@ -45,6 +45,8 @@ export const OpeningIntake: React.FC<Props> = ({
   const [ayanamsha, setAyanamsha] = useState<AyanamshaType>(initial.ayanamsha);
   const [nodeType, setNodeType] = useState<"Mean" | "True">(initial.node_type);
   const [saveToLib, setSaveToLib] = useState(true);
+  const [unknownTime, setUnknownTime] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   const [yNum, mNum, dNum] = dateStr.split("-").map(Number);
@@ -180,10 +182,35 @@ export const OpeningIntake: React.FC<Props> = ({
                 <input
                   type="time"
                   step="1"
-                  value={timeStr}
+                  value={unknownTime ? "12:00:00" : timeStr}
+                  disabled={unknownTime}
                   onChange={(e) => setTimeStr(e.target.value)}
-                  required
+                  required={!unknownTime}
                 />
+                <label
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 5,
+                    marginTop: 5,
+                    fontSize: 11.5,
+                    color: "var(--text-secondary)",
+                    textTransform: "none",
+                    fontWeight: 500,
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={unknownTime}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setUnknownTime(next);
+                      if (next) setTimeStr("12:00:00");
+                    }}
+                  />
+                  Don&apos;t know exact time (uses 12:00 PM Moon Chart)
+                </label>
               </div>
             </div>
 
@@ -208,34 +235,47 @@ export const OpeningIntake: React.FC<Props> = ({
               />
             </div>
 
-            <div className="intake-form-grid" style={{ marginBottom: 12 }}>
-              <div className="form-field">
-                <label>Ayanamsha</label>
-                <select
-                  value={ayanamsha}
-                  onChange={(e) => setAyanamsha(e.target.value as AyanamshaType)}
-                >
-                  <option value="Lahiri">Lahiri (Chitrapaksha)</option>
-                  <option value="PushyaPaksha">Pushya Paksha (JHora / PVRN)</option>
-                  <option value="TrueChitra">True Chitra</option>
-                  <option value="KP">Krishnamurti (KP)</option>
-                  <option value="Raman">B.V. Raman</option>
-                  <option value="Yukteswar">Sri Yukteswar</option>
-                  <option value="FaganBradley">Fagan / Bradley</option>
-                </select>
-              </div>
-
-              <div className="form-field">
-                <label>Rahu / Ketu Nodes</label>
-                <select
-                  value={nodeType}
-                  onChange={(e) => setNodeType(e.target.value as "Mean" | "True")}
-                >
-                  <option value="Mean">Mean Nodes (Classical)</option>
-                  <option value="True">True (Osculating) Nodes</option>
-                </select>
-              </div>
+            <div style={{ marginBottom: 10 }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setShowAdvanced((v) => !v)}
+                style={{ fontSize: 11.5 }}
+              >
+                {showAdvanced ? "Hide" : "Show"} Advanced Settings ({ayanamsha} · {nodeType} Nodes)
+              </button>
             </div>
+
+            {showAdvanced && (
+              <div className="intake-form-grid" style={{ marginBottom: 12 }}>
+                <div className="form-field">
+                  <label>Ayanamsha</label>
+                  <select
+                    value={ayanamsha}
+                    onChange={(e) => setAyanamsha(e.target.value as AyanamshaType)}
+                  >
+                    <option value="Lahiri">Lahiri (Chitrapaksha)</option>
+                    <option value="PushyaPaksha">Pushya Paksha (JHora / PVRN)</option>
+                    <option value="TrueChitra">True Chitra</option>
+                    <option value="KP">Krishnamurti (KP)</option>
+                    <option value="Raman">B.V. Raman</option>
+                    <option value="Yukteswar">Sri Yukteswar</option>
+                    <option value="FaganBradley">Fagan / Bradley</option>
+                  </select>
+                </div>
+
+                <div className="form-field">
+                  <label>Rahu / Ketu Nodes</label>
+                  <select
+                    value={nodeType}
+                    onChange={(e) => setNodeType(e.target.value as "Mean" | "True")}
+                  >
+                    <option value="Mean">Mean Nodes (Classical)</option>
+                    <option value="True">True (Osculating) Nodes</option>
+                  </select>
+                </div>
+              </div>
+            )}
 
             <div
               style={{

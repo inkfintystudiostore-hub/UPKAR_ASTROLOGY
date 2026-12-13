@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  ChevronDown,
   Clock,
   Compass,
   Download,
@@ -8,7 +9,9 @@ import {
   FileText,
   Grid,
   Heart,
+  Home,
   Layers,
+  MessageCircle,
   Moon,
   Sparkles,
   Star,
@@ -18,6 +21,7 @@ import {
   TrendingUp,
   Upload,
   User,
+  Wrench,
 } from "lucide-react";
 import {
   calculateChart,
@@ -41,9 +45,11 @@ import { JaiminiTab } from "./components/tabs/JaiminiTab";
 import { MatchingTab } from "./components/tabs/MatchingTab";
 import { PredictionsTab } from "./components/tabs/PredictionsTab";
 import { CharacterTab } from "./components/tabs/CharacterTab";
+import { TodayBriefTab } from "./components/tabs/TodayBriefTab";
+import { buildConsultationWhatsAppUrl } from "./utils/whatsapp";
 
 const DEFAULT_BIRTH: BirthData = {
-  name: "India Independence",
+  name: "Native Chart",
   year: 1995,
   month: 5,
   day: 14,
@@ -60,6 +66,7 @@ const DEFAULT_BIRTH: BirthData = {
 };
 
 type TabKey =
+  | "today"
   | "predictions"
   | "character"
   | "basics"
@@ -70,6 +77,8 @@ type TabKey =
   | "kp"
   | "jaimini"
   | "matching";
+
+const READER_TABS: TabKey[] = ["today", "predictions", "character", "basics", "matching"];
 
 function shiftBirthSeconds(b: BirthData, deltaSec: number): BirthData {
   const dt = new Date(Date.UTC(b.year, b.month - 1, b.day, b.hour, b.minute, b.second));
@@ -92,13 +101,14 @@ export const App: React.FC = () => {
   const [chartData, setChartData] = useState<ChartCalculationResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<TabKey>("predictions");
+  const [activeTab, setActiveTab] = useState<TabKey>("today");
   const [chartStyle, setChartStyle] = useState<ChartStyle>("north");
   const [readerMode, setReaderMode] = useState<ReaderMode>("reader");
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [showBirthModal, setShowBirthModal] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showRectBar, setShowRectBar] = useState(false);
+  const [showProMenu, setShowProMenu] = useState(false);
   const calcSeqRef = useRef(0);
 
   useEffect(() => {
@@ -160,7 +170,7 @@ export const App: React.FC = () => {
       saveDiskChart(next).catch(() => {});
     }
     setShowBirthModal(false);
-    setActiveTab("predictions");
+    setActiveTab("today");
     setScreen("workspace");
   };
 
@@ -265,20 +275,7 @@ export const App: React.FC = () => {
             onClick={() => setScreen("intake")}
             title="Enter a new person's details"
           >
-            <ArrowLeft size={13} /> New Person
-          </button>
-          <button className="btn btn-topbar" onClick={() => setShowBirthModal(true)}>
-            <Edit3 size={13} /> Edit
-          </button>
-          <button
-            className={`btn btn-topbar ${showRectBar ? "btn-active" : ""}`}
-            onClick={() => setShowRectBar(!showRectBar)}
-            title="Toggle Live Birth-Time Rectification Stepper"
-          >
-            <Clock size={13} /> Rectify
-          </button>
-          <button className="btn btn-topbar" onClick={handlePrashnaNow} title="Cast Prashna (Horary) chart for right now">
-            <Target size={13} /> Prashna
+            <ArrowLeft size={13} /> New
           </button>
           <button
             className="btn btn-topbar"
@@ -288,13 +285,73 @@ export const App: React.FC = () => {
           >
             <FileText size={13} /> PDF
           </button>
-          <label className="btn btn-topbar" style={{ cursor: "pointer" }} title="Import Jagannatha Hora .jhd file">
-            <Upload size={13} /> .jhd
-            <input type="file" accept=".jhd,.txt" onChange={handleQuickImportJhd} style={{ display: "none" }} />
-          </label>
-          <button className="btn btn-topbar" onClick={handleExportJhd} title="Export Jagannatha Hora .jhd file">
-            <Download size={13} />
-          </button>
+          <a
+            href={buildConsultationWhatsAppUrl(birth, chartData)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-topbar"
+            style={{ textDecoration: "none", borderColor: "var(--accent)", color: "#fff" }}
+            title="Book 1-on-1 Consultation with Tarun Sengupta on WhatsApp"
+          >
+            <MessageCircle size={13} /> Consult
+          </a>
+          <div style={{ position: "relative" }}>
+            <button
+              className={`btn btn-topbar ${showProMenu || showRectBar ? "btn-active" : ""}`}
+              onClick={() => setShowProMenu((v) => !v)}
+              title="Astrologer Tools: Edit, Rectify, Prashna, .jhd"
+            >
+              <Wrench size={13} /> Tools <ChevronDown size={11} />
+            </button>
+            {showProMenu && (
+              <div className="pro-tools-menu" onMouseLeave={() => setShowProMenu(false)}>
+                <button
+                  onClick={() => {
+                    setShowProMenu(false);
+                    setShowBirthModal(true);
+                  }}
+                >
+                  <Edit3 size={13} /> Edit Birth / Saved Charts
+                </button>
+                <button
+                  onClick={() => {
+                    setShowProMenu(false);
+                    setShowRectBar((v) => !v);
+                  }}
+                >
+                  <Clock size={13} /> {showRectBar ? "Hide" : "Show"} Birth Rectification
+                </button>
+                <button
+                  onClick={() => {
+                    setShowProMenu(false);
+                    handlePrashnaNow();
+                  }}
+                >
+                  <Target size={13} /> Cast Prashna (Now)
+                </button>
+                <label className="pro-tools-file">
+                  <Upload size={13} /> Import JHora .jhd
+                  <input
+                    type="file"
+                    accept=".jhd,.txt"
+                    onChange={(e) => {
+                      setShowProMenu(false);
+                      handleQuickImportJhd(e);
+                    }}
+                    style={{ display: "none" }}
+                  />
+                </label>
+                <button
+                  onClick={() => {
+                    setShowProMenu(false);
+                    handleExportJhd();
+                  }}
+                >
+                  <Download size={13} /> Export JHora .jhd
+                </button>
+              </div>
+            )}
+          </div>
           <button
             className="btn btn-topbar"
             onClick={() => setTheme(theme === "light" ? "dark" : "light")}
@@ -344,47 +401,60 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Main Navigation Tabs */}
+      {/* Main Navigation Tabs — 5 Focused Tabs in Reader Mode, All 11 in Jyotish Pro Mode */}
       <nav className="nav-tabs">
+        <button className={`nav-tab ${activeTab === "today" ? "active" : ""}`} onClick={() => setActiveTab("today")}>
+          <Home size={14} /> Today
+        </button>
         <button className={`nav-tab ${activeTab === "predictions" ? "active" : ""}`} onClick={() => setActiveTab("predictions")}>
-          <TrendingUp size={14} /> Predictions &amp; 100-Yr
+          <TrendingUp size={14} /> 100-Yr Life
         </button>
         <button className={`nav-tab ${activeTab === "character" ? "active" : ""}`} onClick={() => setActiveTab("character")}>
-          <User size={14} /> Character Profile
+          <User size={14} /> Personality
         </button>
         <button className={`nav-tab ${activeTab === "basics" ? "active" : ""}`} onClick={() => setActiveTab("basics")}>
-          <Compass size={14} /> Kundli &amp; Panchanga
+          <Compass size={14} /> Kundli
         </button>
-        <button className={`nav-tab ${activeTab === "vargas" ? "active" : ""}`} onClick={() => setActiveTab("vargas")}>
-          <Grid size={14} /> Vargas (D1–D60)
-        </button>
-        <button className={`nav-tab ${activeTab === "dashas" ? "active" : ""}`} onClick={() => setActiveTab("dashas")}>
-          <Timer size={14} /> Dashas
-        </button>
-        <button className={`nav-tab ${activeTab === "strengths" ? "active" : ""}`} onClick={() => setActiveTab("strengths")}>
-          <Sparkles size={14} /> Strengths &amp; AV
-        </button>
-        <button className={`nav-tab ${activeTab === "transits" ? "active" : ""}`} onClick={() => setActiveTab("transits")}>
-          <Layers size={14} /> Transits &amp; Tajaka
-        </button>
-        <button className={`nav-tab ${activeTab === "kp" ? "active" : ""}`} onClick={() => setActiveTab("kp")}>
-          <Star size={14} /> KP System
-        </button>
-        <button className={`nav-tab ${activeTab === "jaimini" ? "active" : ""}`} onClick={() => setActiveTab("jaimini")}>
-          <Compass size={14} /> Jaimini &amp; Upagrahas
-        </button>
+        {readerMode === "astrologer" && (
+          <>
+            <button className={`nav-tab ${activeTab === "vargas" ? "active" : ""}`} onClick={() => setActiveTab("vargas")}>
+              <Grid size={14} /> Vargas (D1–D60)
+            </button>
+            <button className={`nav-tab ${activeTab === "dashas" ? "active" : ""}`} onClick={() => setActiveTab("dashas")}>
+              <Timer size={14} /> Dashas
+            </button>
+            <button className={`nav-tab ${activeTab === "strengths" ? "active" : ""}`} onClick={() => setActiveTab("strengths")}>
+              <Sparkles size={14} /> Strengths &amp; AV
+            </button>
+            <button className={`nav-tab ${activeTab === "transits" ? "active" : ""}`} onClick={() => setActiveTab("transits")}>
+              <Layers size={14} /> Transits &amp; Tajaka
+            </button>
+            <button className={`nav-tab ${activeTab === "kp" ? "active" : ""}`} onClick={() => setActiveTab("kp")}>
+              <Star size={14} /> KP System
+            </button>
+            <button className={`nav-tab ${activeTab === "jaimini" ? "active" : ""}`} onClick={() => setActiveTab("jaimini")}>
+              <Compass size={14} /> Jaimini &amp; Upagrahas
+            </button>
+          </>
+        )}
         <button className={`nav-tab ${activeTab === "matching" ? "active" : ""}`} onClick={() => setActiveTab("matching")}>
           <Heart size={14} /> Matching
         </button>
 
         <div className="nav-spacer" />
 
-        <div className="style-switcher" title="Switch Plain-English Reader Mode vs Technical Jyotish Mode" style={{ marginRight: 6 }}>
-          <button className={readerMode === "reader" ? "active" : ""} onClick={() => setReaderMode("reader")}>
+        <div className="style-switcher" title="Switch Plain-English Reader Mode (5 tabs) vs Full Jyotish Pro Mode (11 tabs)" style={{ marginRight: 6 }}>
+          <button
+            className={readerMode === "reader" ? "active" : ""}
+            onClick={() => {
+              setReaderMode("reader");
+              if (!READER_TABS.includes(activeTab)) setActiveTab("today");
+            }}
+          >
             Reader
           </button>
           <button className={readerMode === "astrologer" ? "active" : ""} onClick={() => setReaderMode("astrologer")}>
-            Jyotish
+            Jyotish Pro
           </button>
         </div>
 
@@ -421,6 +491,9 @@ export const App: React.FC = () => {
         ) : (
           chartData && (
             <>
+              {activeTab === "today" && (
+                <TodayBriefTab data={chartData} onNavigate={(t) => setActiveTab(t)} />
+              )}
               {activeTab === "predictions" && (
                 <PredictionsTab
                   birth={birth}
@@ -443,6 +516,30 @@ export const App: React.FC = () => {
           )
         )}
       </main>
+
+      {/* Mobile Bottom Navigation (< 768px) */}
+      <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
+        <button className={activeTab === "today" ? "active" : ""} onClick={() => setActiveTab("today")}>
+          <Home size={18} />
+          <span>Today</span>
+        </button>
+        <button className={activeTab === "predictions" ? "active" : ""} onClick={() => setActiveTab("predictions")}>
+          <TrendingUp size={18} />
+          <span>100-Yr</span>
+        </button>
+        <button className={activeTab === "character" ? "active" : ""} onClick={() => setActiveTab("character")}>
+          <User size={18} />
+          <span>Profile</span>
+        </button>
+        <button className={activeTab === "basics" ? "active" : ""} onClick={() => setActiveTab("basics")}>
+          <Compass size={18} />
+          <span>Kundli</span>
+        </button>
+        <button className={activeTab === "matching" ? "active" : ""} onClick={() => setActiveTab("matching")}>
+          <Heart size={18} />
+          <span>Match</span>
+        </button>
+      </nav>
 
       {/* Status Bar */}
       <footer className="statusbar">
