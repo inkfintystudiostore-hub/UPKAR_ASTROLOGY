@@ -44,7 +44,7 @@ import { KpTab } from "./components/tabs/KpTab";
 import { JaiminiTab } from "./components/tabs/JaiminiTab";
 import { MatchingTab } from "./components/tabs/MatchingTab";
 import { PredictionsTab } from "./components/tabs/PredictionsTab";
-import { CharacterTab } from "./components/tabs/CharacterTab";
+import { ReportsTab } from "./components/tabs/ReportsTab";
 import { TodayBriefTab } from "./components/tabs/TodayBriefTab";
 import { buildConsultationWhatsAppUrl } from "./utils/whatsapp";
 
@@ -410,7 +410,7 @@ export const App: React.FC = () => {
           <TrendingUp size={14} /> 100-Yr Life
         </button>
         <button className={`nav-tab ${activeTab === "character" ? "active" : ""}`} onClick={() => setActiveTab("character")}>
-          <User size={14} /> Personality
+          <User size={14} /> Reports &amp; Remedies
         </button>
         <button className={`nav-tab ${activeTab === "basics" ? "active" : ""}`} onClick={() => setActiveTab("basics")}>
           <Compass size={14} /> Kundli
@@ -501,7 +501,7 @@ export const App: React.FC = () => {
                   onRenamePerson={(newName) => setBirth((prev) => ({ ...prev, name: newName }))}
                 />
               )}
-              {activeTab === "character" && <CharacterTab data={chartData} />}
+              {activeTab === "character" && <ReportsTab data={chartData} />}
               {activeTab === "basics" && <BasicsTab data={chartData} chartStyle={chartStyle} readerMode={readerMode} />}
               {activeTab === "vargas" && <VargasTab data={chartData} chartStyle={chartStyle} />}
               {activeTab === "dashas" && <DashasTab data={chartData} />}
@@ -529,7 +529,7 @@ export const App: React.FC = () => {
         </button>
         <button className={activeTab === "character" ? "active" : ""} onClick={() => setActiveTab("character")}>
           <User size={18} />
-          <span>Profile</span>
+          <span>Reports</span>
         </button>
         <button className={activeTab === "basics" ? "active" : ""} onClick={() => setActiveTab("basics")}>
           <Compass size={18} />
