@@ -261,38 +261,40 @@ export const MatchingTab: React.FC<Props> = ({ primaryBirth, savedCharts, chartS
                   </span>
                 </div>
               </div>
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Koota</th>
-                    <th>Score</th>
-                    <th>Progress</th>
-                    <th>Notes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.kootas.map((k) => (
-                    <tr key={k.name}>
-                      <td style={{ fontWeight: 700 }}>{k.name}</td>
-                      <td className="mono" style={{ fontWeight: 700 }}>
-                        {k.obtained} / {k.max}
-                      </td>
-                      <td>
-                        <div className="bar-track" style={{ width: 80 }}>
-                          <div
-                            className="bar-fill"
-                            style={{
-                              width: `${(k.obtained / k.max) * 100}%`,
-                              background: k.obtained >= k.max * 0.6 ? "var(--success)" : k.obtained > 0 ? "var(--warning)" : "var(--danger)",
-                            }}
-                          />
-                        </div>
-                      </td>
-                      <td style={{ color: "var(--text-secondary)", fontSize: 11.5 }}>{k.note}</td>
+              <div style={{ overflowX: "auto" }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Koota</th>
+                      <th>Score</th>
+                      <th>Progress</th>
+                      <th>Notes</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {result.kootas.map((k) => (
+                      <tr key={k.name}>
+                        <td style={{ fontWeight: 700 }}>{k.name}</td>
+                        <td className="mono" style={{ fontWeight: 700 }}>
+                          {k.obtained} / {k.max}
+                        </td>
+                        <td>
+                          <div className="bar-track" style={{ width: 72 }}>
+                            <div
+                              className="bar-fill"
+                              style={{
+                                width: `${(k.obtained / k.max) * 100}%`,
+                                background: k.obtained >= k.max * 0.6 ? "var(--success)" : k.obtained > 0 ? "var(--warning)" : "var(--danger)",
+                              }}
+                            />
+                          </div>
+                        </td>
+                        <td style={{ color: "var(--text-secondary)", fontSize: 11.5, whiteSpace: "normal", minWidth: 160 }}>{k.note}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
 
               {/* Dosha & Classical Parihara Panel */}
               {result.dosha_checks && result.dosha_checks.length > 0 && (

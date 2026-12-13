@@ -145,10 +145,17 @@ export async function exportJhdFile(birth: BirthData): Promise<string> {
   return res.content;
 }
 
+function isLocalDevServer(): boolean {
+  if (typeof window === "undefined") return false;
+  const h = window.location.hostname;
+  return h === "localhost" || h === "127.0.0.1";
+}
+
 export async function listDiskCharts(): Promise<BirthData[]> {
   if (isTauri()) {
     return tauriInvoke<BirthData[]>("list_saved_charts");
   }
+  if (!isLocalDevServer()) return [];
   try {
     return await httpGet<BirthData[]>("/api/charts/list");
   } catch {
@@ -160,6 +167,7 @@ export async function saveDiskChart(birth: BirthData): Promise<string> {
   if (isTauri()) {
     return tauriInvoke<string>("save_chart_to_disk", { birth });
   }
+  if (!isLocalDevServer()) return "localStorage";
   try {
     const res = await httpPost<{ saved: string }>("/api/charts/save", birth);
     return res.saved;
@@ -173,6 +181,7 @@ export async function deleteDiskChart(name: string): Promise<void> {
     await tauriInvoke<void>("delete_chart_from_disk", { name });
     return;
   }
+  if (!isLocalDevServer()) return;
   try {
     await httpPost<{ ok: boolean }>("/api/charts/delete", { name });
   } catch {

@@ -1239,6 +1239,10 @@ input:focus, select:focus {
     color: var(--accent);
   }
 
+  .nav-tabs .nav-tab {
+    display: none;
+  }
+
   .main-content {
     padding-bottom: 72px !important;
   }

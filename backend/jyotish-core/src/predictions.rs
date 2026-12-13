@@ -1703,17 +1703,32 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
                     ),
                 });
             } else {
+                let cur_h = ((cur_r + 12 - natal_moon.rashi) % 12) + 1;
+                let (exit_title, exit_detail) = if cur_h == 11 {
+                    (
+                        "Sade Sati Pause (Retrograde Exit)".to_string(),
+                        format!(
+                            "Saturn retrogrades into {} (temporarily exiting 12th from natal Moon) — brief breather before re-entry.",
+                            RASHI_SHORT[cur_r]
+                        ),
+                    )
+                } else {
+                    (
+                        "Sade Sati Ends — Relief & Rise".to_string(),
+                        format!(
+                            "Saturn enters {} (exiting 2nd from natal Moon) — exact end of Sade Sati pressure.",
+                            RASHI_SHORT[cur_r]
+                        ),
+                    )
+                };
                 turning_points.push(TurningPoint {
                     date: exact_date,
                     category: "Saturn Cycle".to_string(),
-                    title: "Sade Sati Ends — Relief & Rise".to_string(),
+                    title: exit_title,
                     impact: "Upswing".to_string(),
                     before_score: base_c.saturating_sub(10).max(20),
                     after_score: (base_c + 8).min(98),
-                    detail: format!(
-                        "Saturn enters {} (exiting 2nd from natal Moon) — exact end of Sade Sati pressure.",
-                        RASHI_SHORT[cur_r]
-                    ),
+                    detail: exit_detail,
                 });
             }
             prev_ss = cur_ss;

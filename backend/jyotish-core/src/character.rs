@@ -311,16 +311,21 @@ pub fn compute_character_profile(
         format!("Honor your {} Atmakaraka lesson through consistent ethics and self-reflection.", jaimini.atmakaraka),
     ];
 
+    let l_arch_lower = l_arch.to_lowercase();
+    let article = if l_arch_lower.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    };
     let headline_archetype = format!("{l_arch} · {}", nak.archetype);
     let core_essence = format!(
-        "{} blends {} Lagna with {} Moon ({} Pada {}) in {}, creating a {} personality anchored by {}.",
+        "{} blends {} Lagna with {} Moon ({} Pada {}) in {}, creating {article} {l_arch_lower} personality anchored by {}.",
         birth.name,
         lagna.rashi_name.split(' ').next().unwrap_or(""),
         moon.rashi_name.split(' ').next().unwrap_or(""),
         moon.nakshatra_name,
         moon.pada,
         panchanga.paksha,
-        l_arch.to_lowercase(),
         dom
     );
 

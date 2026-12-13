@@ -335,7 +335,7 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
                 <span>Whiskers = Q1–Q4 range</span>
                 <span>Click any bar (Age 0–100) to inspect</span>
               </div>
-              <svg viewBox="0 0 1030 218" width="100%" style={{ minWidth: 780, display: "block" }}>
+              <svg viewBox="0 0 1065 218" width="100%" style={{ minWidth: 780, display: "block" }}>
                 {/* Mahadasha Chapter Background Bands */}
                 {mdBands.map((band) => {
                   const bx = 27 + band.startAge * 9.85;
@@ -366,7 +366,7 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
                   const y = 167 - v * 1.3;
                   return (
                     <g key={v}>
-                      <line x1="25" y1={y} x2="1025" y2={y} stroke="var(--border)" strokeDasharray="3 3" />
+                      <line x1="25" y1={y} x2="1050" y2={y} stroke="var(--border)" strokeDasharray="3 3" />
                       <text x="4" y={y + 3} fontSize="9" fill="var(--text-muted)">
                         {v}
                       </text>
