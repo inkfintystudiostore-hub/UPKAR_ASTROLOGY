@@ -184,17 +184,7 @@ export const LocationPicker: React.FC<Props> = ({
       </div>
 
       {/* Always-Visible Manual Precision Coordinates (Latitude, Longitude, Altitude, Timezone) */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-          gap: 8,
-          background: "var(--bg-surface-2)",
-          padding: "9px 10px",
-          borderRadius: 8,
-          border: "1px solid var(--border)",
-        }}
-      >
+      <div className="coords-grid">
         <div className="form-field">
           <label style={{ display: "flex", alignItems: "center", gap: 3 }}>
             <Navigation size={10} /> Latitude (+N/-S)

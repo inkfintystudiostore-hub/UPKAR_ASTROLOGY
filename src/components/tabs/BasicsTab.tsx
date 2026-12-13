@@ -141,7 +141,7 @@ export const BasicsTab: React.FC<Props> = ({ data, chartStyle }) => {
       </div>
 
       {/* Bottom Row: Planetary Longitudes Table + Special Lagnas */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 310px", gap: 12 }}>
+      <div className="split-sidebar-right">
         <div className="card">
           <div className="card-header">
             <span>Graha Sthiti (Planetary Positions)</span>

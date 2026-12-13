@@ -902,6 +902,242 @@ input:focus, select:focus {
   flex-wrap: wrap;
 }
 
+/* Responsive Layout Helpers */
+.coords-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  background: var(--bg-surface-2);
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.split-sidebar-right {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 14px;
+}
+
+.split-sidebar-left {
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr);
+  gap: 14px;
+}
+
+.match-partner-grid {
+  display: grid;
+  grid-template-columns: 1.4fr repeat(6, 0.7fr) 0.9fr 0.9fr;
+  gap: 8px;
+}
+
+.dasha-grid-5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(185px, 1fr));
+  gap: 10px;
+  overflow-x: auto;
+}
+
+.dasha-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* ==========================================================================
+   TABLET RESPONSIVE (<= 1024px)
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .topbar {
+    height: auto;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .chart-summary-pill {
+    order: 3;
+    max-width: 100%;
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+
+  .grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .split-sidebar-right,
+  .split-sidebar-left {
+    grid-template-columns: 1fr;
+  }
+
+  .match-partner-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .dasha-grid-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ==========================================================================
+   PHONE RESPONSIVE (<= 640px)
+   ========================================================================== */
+@media (max-width: 640px) {
+  body {
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .app-shell {
+    height: auto;
+    min-height: 100dvh;
+    width: 100%;
+  }
+
+  .main-content {
+    overflow: visible;
+    padding: 10px;
+  }
+
+  .intake-page {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  .intake-header {
+    padding: 10px 14px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .brand-title {
+    font-size: 14.5px;
+  }
+
+  .brand-sub {
+    font-size: 10px;
+  }
+
+  .intake-main {
+    padding: 14px 12px 24px;
+    gap: 22px;
+  }
+
+  .intake-card {
+    padding: 18px 14px;
+  }
+
+  .intake-headline {
+    font-size: 24px;
+  }
+
+  .intake-headline .serif-italic {
+    font-size: 27px;
+  }
+
+  .intake-form-grid,
+  .form-grid,
+  .grid-2,
+  .grid-3,
+  .grid-basics,
+  .kv-grid,
+  .dasha-grid-5,
+  .dasha-grid-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .intake-form-grid > [style*="span 2"],
+  .form-grid > [style*="span 2"] {
+    grid-column: span 1 !important;
+  }
+
+  .coords-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .match-partner-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .portrait-stage {
+    width: 240px;
+    height: 295px;
+  }
+
+  .zodiac-wheel-bg {
+    width: 280px;
+    height: 280px;
+  }
+
+  .portrait-arch {
+    width: 215px;
+    height: 270px;
+  }
+
+  .heritage-quote {
+    font-size: 17px;
+  }
+
+  .topbar-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+
+  .topbar-actions .btn {
+    padding: 5px 8px;
+    font-size: 11.5px;
+  }
+
+  .nav-tabs {
+    padding: 0 8px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .nav-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav-tab {
+    padding: 9px 10px;
+    font-size: 12px;
+  }
+
+  /* Prevent iOS Safari zoom on input focus & ensure comfortable tap targets */
+  input, select {
+    font-size: 15px;
+    min-height: 38px;
+  }
+
+  .card-header {
+    flex-wrap: wrap;
+    padding: 8px 10px;
+  }
+
+  .card-body {
+    padding: 10px;
+  }
+
+  .statusbar {
+    height: auto;
+    padding: 6px 10px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .modal-backdrop {
+    padding: 8px;
+  }
+
+  .modal-box {
+    max-width: 100%;
+    max-height: 94dvh;
+  }
+}
+
 @media print {
   body {
     overflow: visible !important;

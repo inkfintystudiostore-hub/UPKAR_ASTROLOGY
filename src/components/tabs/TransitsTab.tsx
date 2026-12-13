@@ -206,7 +206,7 @@ export const TransitsTab: React.FC<Props> = ({ birth, chartStyle }) => {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "330px 1fr", gap: 12 }}>
+          <div className="split-sidebar-left">
             <ChartView chart={transitChart} style={chartStyle} size={300} />
 
             <div className="card">

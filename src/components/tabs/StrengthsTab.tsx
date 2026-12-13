@@ -121,7 +121,7 @@ export const StrengthsTab: React.FC<Props> = ({ data, chartStyle }) => {
       )}
 
       {sub === "ashtakavarga" && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 330px", gap: 12 }}>
+        <div className="split-sidebar-right">
           <div className="card">
             <div className="card-header">
               <span>Bhinnashtakavarga (BAV) &amp; Sarvashtakavarga (SAV)</span>

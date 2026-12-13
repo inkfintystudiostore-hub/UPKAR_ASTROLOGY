@@ -146,16 +146,7 @@ export const DashasTab: React.FC<Props> = ({ data }) => {
       </div>
 
       {/* 5-Column Drill-Down (MD -> AD -> PD -> Sookshma -> Prana) */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: isNakshatra5Level
-            ? "repeat(5, minmax(190px, 1fr))"
-            : "repeat(2, minmax(0, 1fr))",
-          gap: 10,
-          overflowX: "auto",
-        }}
-      >
+      <div className={isNakshatra5Level ? "dasha-grid-5" : "dasha-grid-2"}>
         {/* Level 1: Mahadasha */}
         <div className="card">
           <div className="card-header">

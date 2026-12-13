@@ -82,7 +82,7 @@ export const MatchingTab: React.FC<Props> = ({ primaryBirth, savedCharts, chartS
           </div>
         </div>
         <div className="card-body">
-          <div style={{ display: "grid", gridTemplateColumns: "1.4fr repeat(6, 0.7fr) 0.9fr 0.9fr", gap: 8 }}>
+          <div className="match-partner-grid">
             <div className="form-field">
               <label>Partner B Name</label>
               <input value={partnerB.name} onChange={(e) => setPartnerB({ ...partnerB, name: e.target.value })} />
