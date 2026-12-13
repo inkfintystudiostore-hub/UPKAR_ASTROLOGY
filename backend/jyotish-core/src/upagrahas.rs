@@ -41,9 +41,11 @@ pub fn compute_upagrahas(
     let (base_jd, dur) = if is_day {
         (sunrise_jd, (sunset_jd - sunrise_jd).max(0.1))
     } else if jd_ut > sunset_jd {
-        (sunset_jd, (sunrise_jd + 1.0 - sunset_jd).max(0.1))
+        let next_sr = crate::ephemeris::compute_sunrise_sunset(eph, jd_ut + 1.0, tz_offset, lat, lon, 0.0).0;
+        (sunset_jd, (next_sr - sunset_jd).max(0.1))
     } else {
-        (sunset_jd - 1.0, (sunrise_jd - (sunset_jd - 1.0)).max(0.1))
+        let prev_ss = crate::ephemeris::compute_sunrise_sunset(eph, jd_ut - 1.0, tz_offset, lat, lon, 0.0).1;
+        (prev_ss, (sunrise_jd - prev_ss).max(0.1))
     };
     let gulika_jd = base_jd + (seg_idx as f64) * (dur / 8.0);
     let mandi_jd = base_jd + (seg_idx as f64 + 0.5) * (dur / 8.0);

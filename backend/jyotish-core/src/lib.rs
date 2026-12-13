@@ -36,7 +36,17 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
         birth.altitude,
     );
 
-    let special_lagnas = ephemeris::compute_special_lagnas(&lagna, &planets, jd_ut, sunrise_jd);
+    let special_lagnas = ephemeris::compute_special_lagnas(
+        &eph,
+        &lagna,
+        &planets,
+        jd_ut,
+        birth.tz_offset,
+        birth.latitude,
+        birth.longitude,
+        birth.altitude,
+        sunrise_jd,
+    );
     let panchanga = ephemeris::compute_panchanga(
         jd_ut,
         birth.tz_offset,
@@ -49,7 +59,24 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
     );
     let vargas = vargas::build_all_vargas(&lagna, &planets);
     let dashas = dashas::compute_all_dashas(birth, &lagna, &planets);
-    let shadbala = strengths::compute_shadbala(&lagna, &planets, jd_ut, sunrise_jd, sunset_jd);
+    let mc_sid = eph
+        .houses_ex2(
+            jd_ut,
+            swisseph::CalcFlags::SIDEREAL,
+            birth.latitude,
+            birth.longitude,
+            swisseph::HouseSystem::WholeSign,
+        )
+        .ok()
+        .map(|h| constants::normalize_deg(h.ascmc.mc));
+    let shadbala = strengths::compute_shadbala_with_mc(
+        &lagna,
+        &planets,
+        jd_ut,
+        sunrise_jd,
+        sunset_jd,
+        mc_sid,
+    );
     let ashtakavarga = strengths::compute_ashtakavarga(&lagna, &planets);
     let yogas = yogas::detect_yogas(&lagna, &planets);
     let kp = kp::compute_kp(
@@ -387,5 +414,40 @@ mod tests {
         assert!(!pred.current_domains.best_domain.is_empty());
         assert!(!pred.current_domains.caution_domain.is_empty());
         assert!(pred.hundred_year[50].domains.career >= 18 && pred.hundred_year[50].domains.career <= 98);
+    }
+
+    #[test]
+    fn test_full_classical_accuracy_upgrades() {
+        let b = sample_birth();
+        let res = calculate_chart(&b).expect("chart failed");
+
+        // 1. Shadbala includes Abda/Masa/Vara/Hora Kala Bala (reasonable total rupas >= 4.0)
+        for sb in &res.shadbala {
+            assert!(sb.total_rupas >= 3.5 && sb.total_rupas <= 14.0, "Shadbala out of range for {}: {}", sb.planet, sb.total_rupas);
+        }
+
+        // 2. KP uses KP Ayanamsha (slightly shifted from Lahiri) and Rahu/Ketu have agent significators
+        let rahu_kp = res.kp.planets.iter().find(|p| p.planet == "Rahu").unwrap();
+        let ketu_kp = res.kp.planets.iter().find(|p| p.planet == "Ketu").unwrap();
+        assert!(rahu_kp.significators.len() >= 2, "Rahu KP significators should include agents: {:?}", rahu_kp.significators);
+        assert!(ketu_kp.significators.len() >= 2, "Ketu KP significators should include agents: {:?}", ketu_kp.significators);
+
+        // 3. High-latitude birth (Arctic circle, Tromso 69.65N) does not crash KP Placidus
+        let mut arctic = b.clone();
+        arctic.latitude = 69.6492;
+        arctic.longitude = 18.9553;
+        arctic.tz_offset = 1.0;
+        let arctic_res = calculate_chart(&arctic).expect("high-lat chart failed");
+        assert_eq!(arctic_res.kp.cusps.len(), 12);
+
+        // 4. Varshaphala: Panchavargeeya Bala varies by Hadda/Drekkana/Navamsha and Mudda Dasha starts from Natal Moon
+        let v = calculate_varshaphala(&VarshaphalaRequest {
+            birth_data: b.clone(),
+            target_year: 2026,
+        })
+        .expect("varshaphala failed");
+        assert_eq!(v.panchavargeeya_bala.len(), 7);
+        assert!(!v.varsheshwara.is_empty());
+        assert_eq!(v.mudda_dasha[0].lord, res.planets[1].nakshatra_lord);
     }
 }

@@ -586,7 +586,7 @@ pub fn compute_all_dashas(
         ),
     };
 
-    // 4. Chara Dasha (Jaimini K.N. Rao method)
+    // 4. Chara Dasha (Jaimini K.N. Rao method with Scorpio/Aquarius dual-lordship & Exaltation/Debilitation ±1y)
     let ninth_from_lagna = (lagna.rashi + 8) % 12;
     let chara_direct = matches!(ninth_from_lagna, 0 | 1 | 2 | 6 | 7 | 8);
     let mut chara_seq = Vec::with_capacity(12);
@@ -596,15 +596,22 @@ pub fn compute_all_dashas(
         } else {
             (lagna.rashi + 12 - step) % 12
         };
-        let lord_rashi = planets[RASHI_LORD_IDX[r]].rashi;
+        let lord_idx = crate::ephemeris::jaimini_stronger_lord(r, planets);
+        let lord_p = &planets[lord_idx];
+        let lord_rashi = lord_p.rashi;
         let is_direct_sign = matches!(r, 0 | 1 | 2 | 6 | 7 | 8);
         let dist = if is_direct_sign {
             (lord_rashi + 12 - r) % 12
         } else {
             (r + 12 - lord_rashi) % 12
         };
-        let yrs = if dist == 0 { 12.0 } else { dist as f64 };
-        chara_seq.push((r, yrs));
+        let mut yrs = if dist == 0 { 12i32 } else { dist as i32 };
+        if lord_p.dignity == "Exalted" {
+            yrs += 1;
+        } else if lord_p.dignity == "Debilitated" {
+            yrs -= 1;
+        }
+        chara_seq.push((r, yrs.clamp(1, 12) as f64));
     }
     let chara_total: f64 = chara_seq.iter().map(|(_, y)| *y).sum();
     let chara = DashaSystemResult {

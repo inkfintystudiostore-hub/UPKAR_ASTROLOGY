@@ -246,28 +246,69 @@ pub fn compute_positions(
     Ok((lagna, planets, ayanamsa))
 }
 
+/// Classical Jaimini stronger lord for dual-ruled signs Scorpio (Mars vs Ketu) & Aquarius (Saturn vs Rahu)
+pub fn jaimini_stronger_lord(rashi: usize, planets: &[PlanetPosition]) -> usize {
+    let (p1, p2) = match rashi {
+        7 => (2usize, 8usize),  // Scorpio: Mars vs Ketu
+        10 => (6usize, 7usize), // Aquarius: Saturn vs Rahu
+        _ => return RASHI_LORD_IDX[rashi],
+    };
+    let r1 = planets[p1].rashi;
+    let r2 = planets[p2].rashi;
+    // 1. If one is in the sign itself and the other is outside, the one outside is stronger
+    if r1 == rashi && r2 != rashi {
+        return p2;
+    }
+    if r2 == rashi && r1 != rashi {
+        return p1;
+    }
+    // 2. More planets conjoined with the lord
+    let c1 = planets.iter().filter(|p| p.rashi == r1).count();
+    let c2 = planets.iter().filter(|p| p.rashi == r2).count();
+    if c1 != c2 {
+        return if c1 > c2 { p1 } else { p2 };
+    }
+    // 3. Higher degree in sign (Rahu/Ketu counted from 30° backwards)
+    let d1 = planets[p1].degree_in_rashi;
+    let d2 = 30.0 - planets[p2].degree_in_rashi;
+    if d2 > d1 { p2 } else { p1 }
+}
+
 pub fn compute_special_lagnas(
+    eph: &Ephemeris,
     lagna: &PlanetPosition,
     planets: &[PlanetPosition],
     jd_ut: f64,
+    tz_offset: f64,
+    lat: f64,
+    lon: f64,
+    alt: f64,
     sunrise_jd: f64,
 ) -> Vec<SpecialLagna> {
-    let sun_lon = planets[0].longitude;
     let moon_lon = planets[1].longitude;
 
-    // Hours elapsed since sunrise (wrap to [0, 24))
-    let mut hrs_since_sr = (jd_ut - sunrise_jd) * 24.0;
-    if hrs_since_sr < 0.0 {
-        hrs_since_sr += 24.0;
-    }
+    // For pre-sunrise births, use exact previous day's sunrise (Ishta Kala)
+    let eff_sunrise_jd = if jd_ut < sunrise_jd {
+        compute_sunrise_sunset(eph, jd_ut - 1.0, tz_offset, lat, lon, alt).0
+    } else {
+        sunrise_jd
+    };
+
+    // Classical BPHS uses Sun's sidereal longitude AT SUNRISE for Bhava, Hora, and Ghati Lagna
+    let sr_sun_lon = eph
+        .calc_ut(eff_sunrise_jd, swisseph::Body::Sun, CalcFlags::SIDEREAL)
+        .map(|r| normalize_deg(r.data[0]))
+        .unwrap_or(planets[0].longitude);
+
+    let hrs_since_sr = ((jd_ut - eff_sunrise_jd) * 24.0).clamp(0.0, 24.0);
     let ghatis = hrs_since_sr * 2.5; // 1 hour = 2.5 ghatis
 
     // Bhava Lagna: moves 1 sign (30°) every 2 hours (5 ghatis) -> 15°/hour
-    let bl = normalize_deg(sun_lon + hrs_since_sr * 15.0);
+    let bl = normalize_deg(sr_sun_lon + hrs_since_sr * 15.0);
     // Hora Lagna: moves 1 sign (30°) every 1 hour (2.5 ghatis) -> 30°/hour
-    let hl = normalize_deg(sun_lon + hrs_since_sr * 30.0);
+    let hl = normalize_deg(sr_sun_lon + hrs_since_sr * 30.0);
     // Ghati Lagna: moves 1 sign (30°) every 1 ghati (24 min) -> 75°/hour
-    let gl = normalize_deg(sun_lon + ghatis * 30.0);
+    let gl = normalize_deg(sr_sun_lon + ghatis * 30.0);
 
     // Sree Lagna: Lagna + fraction of Moon's nakshatra traversed * 360°
     let nak_span = 360.0 / 27.0;
@@ -278,13 +319,13 @@ pub fn compute_special_lagnas(
     let al_rashi = arudha_pada(lagna.rashi, 0, planets);
     let ul_rashi = arudha_pada(lagna.rashi, 11, planets);
 
-    let mk = |name: &str, abbr: &str, lon: f64| {
-        let r = (lon / 30.0).floor() as usize % 12;
-        let deg = lon % 30.0;
+    let mk = |name: &str, abbr: &str, l: f64| {
+        let r = (l / 30.0).floor() as usize % 12;
+        let deg = l % 30.0;
         SpecialLagna {
             name: name.to_string(),
             abbr: abbr.to_string(),
-            longitude: lon,
+            longitude: l,
             rashi: r,
             rashi_name: RASHI_NAMES[r].to_string(),
             degree_in_rashi: deg,
@@ -304,7 +345,7 @@ pub fn compute_special_lagnas(
 
 pub fn arudha_pada(lagna_rashi: usize, house_offset: usize, planets: &[PlanetPosition]) -> usize {
     let house_rashi = (lagna_rashi + house_offset) % 12;
-    let lord_idx = RASHI_LORD_IDX[house_rashi];
+    let lord_idx = jaimini_stronger_lord(house_rashi, planets);
     let lord_rashi = planets[lord_idx].rashi;
     let dist = (lord_rashi + 12 - house_rashi) % 12;
     let mut pada = (lord_rashi + dist) % 12;

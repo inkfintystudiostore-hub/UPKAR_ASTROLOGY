@@ -56,7 +56,8 @@ pub fn compute_jaimini(lagna: &PlanetPosition, planets: &[PlanetPosition]) -> Ja
         .map(|p| p.name.clone())
         .collect();
 
-    // 3. Argala & Virodhargala on Lagna (2nd/12th, 4th/10th, 11th/3rd, 5th/9th)
+    // 3. Argala & Virodhargala on Lagna (2nd/12th, 4th/10th, 11th/3rd, 5th/9th + Viparita 3rd malefics + Ketu reverse)
+    let ketu_in_lagna = planets[8].rashi == lagna.rashi;
     let pairs = [
         ("Dhana Argala (2nd)", 1usize, 11usize),
         ("Sukha Argala (4th)", 3, 9),
@@ -64,7 +65,13 @@ pub fn compute_jaimini(lagna: &PlanetPosition, planets: &[PlanetPosition]) -> Ja
         ("Putra Argala (5th — Secondary)", 4, 8),
     ];
     let mut argalas = Vec::new();
-    for (name, arg_off, vir_off) in pairs {
+    for (name, raw_arg_off, raw_vir_off) in pairs {
+        // Classical Jaimini: Ketu reverses Argala direction
+        let (arg_off, vir_off) = if ketu_in_lagna {
+            (raw_vir_off, raw_arg_off)
+        } else {
+            (raw_arg_off, raw_vir_off)
+        };
         let arg_r = (lagna.rashi + arg_off) % 12;
         let vir_r = (lagna.rashi + vir_off) % 12;
         let arg_p: Vec<String> = planets
@@ -87,10 +94,29 @@ pub fn compute_jaimini(lagna: &PlanetPosition, planets: &[PlanetPosition]) -> Ja
             "Obstructed (Virodhargala)"
         };
         argalas.push(ArgalaEntry {
-            argala_type: name.to_string(),
+            argala_type: if ketu_in_lagna {
+                format!("{name} [Ketu Reversed]")
+            } else {
+                name.to_string()
+            },
             argala_planets: arg_p,
             virodha_planets: vir_p,
             status: net.to_string(),
+        });
+    }
+    // Viparita Argala: 3+ natural malefics in 3rd house create special unobstructed Argala
+    let third_r = (lagna.rashi + 2) % 12;
+    let malefics_3rd: Vec<String> = [0usize, 2, 6, 7, 8]
+        .iter()
+        .filter(|&&i| planets[i].rashi == third_r)
+        .map(|&i| planets[i].name.clone())
+        .collect();
+    if malefics_3rd.len() >= 3 {
+        argalas.push(ArgalaEntry {
+            argala_type: "Viparita Argala (3+ Malefics in 3rd)".to_string(),
+            argala_planets: malefics_3rd,
+            virodha_planets: Vec::new(),
+            status: "Unobstructed (Special)".to_string(),
         });
     }
 

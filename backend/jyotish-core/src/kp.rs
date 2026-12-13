@@ -81,7 +81,7 @@ fn find_placidus_house(lon: f64, cusps: &[f64; 12]) -> usize {
 }
 
 pub fn compute_kp(
-    eph: &Ephemeris,
+    _eph: &Ephemeris,
     jd_ut: f64,
     lat: f64,
     lon: f64,
@@ -89,8 +89,21 @@ pub fn compute_kp(
     vara_lord: &str,
     vim_mahas: &[DashaPeriod],
 ) -> Result<KpResult, String> {
-    let houses = eph
-        .houses_ex2(jd_ut, CalcFlags::SIDEREAL, lat, lon, HouseSystem::Placidus)
+    // Authentic KP always uses Krishnamurti Ayanamsha regardless of chart's Lahiri/other display mode
+    let kp_eph = crate::ephemeris::make_ephemeris("KP")?;
+    let kp_ayanamsa = kp_eph
+        .get_ayanamsa_ut(jd_ut, CalcFlags::empty())
+        .map_err(|e| format!("KP ayanamsha error: {e:?}"))?;
+
+    // Placidus fails above Arctic/Antarctic circles (~66.5°); fallback to Porphyry cleanly
+    let house_sys = if lat.abs() >= 66.0 {
+        HouseSystem::Porphyry
+    } else {
+        HouseSystem::Placidus
+    };
+    let houses = kp_eph
+        .houses_ex2(jd_ut, CalcFlags::SIDEREAL, lat, lon, house_sys)
+        .or_else(|_| kp_eph.houses_ex2(jd_ut, CalcFlags::SIDEREAL, lat, lon, HouseSystem::Porphyry))
         .map_err(|e| format!("KP Placidus houses error: {e:?}"))?;
 
     let mut cusp_lons = [0.0f64; 12];
@@ -122,16 +135,35 @@ pub fn compute_kp(
         owns.entry(c.sign_lord.clone()).or_default().push(c.house);
     }
 
+    // Re-project planets onto KP Ayanamsha longitudes
+    let kp_lons: Vec<f64> = planets
+        .iter()
+        .map(|p| normalize_deg(p.tropical_longitude - kp_ayanamsa))
+        .collect();
+    let kp_rashis: Vec<usize> = kp_lons
+        .iter()
+        .map(|&l| (l / 30.0).floor() as usize % 12)
+        .collect();
+
     // Planet occupants in Placidus houses
     let mut planet_house: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
-    for p in planets {
-        let h = find_placidus_house(p.longitude, &cusp_lons);
+    for (idx, p) in planets.iter().enumerate() {
+        let h = find_placidus_house(kp_lons[idx], &cusp_lons);
         planet_house.insert(p.name.clone(), h);
     }
 
+    let push_unique = |vec: &mut Vec<usize>, h: usize| {
+        if !vec.contains(&h) {
+            vec.push(h);
+        }
+    };
+
     let mut kp_planets = Vec::with_capacity(planets.len());
-    for p in planets {
-        let (sign_lord, star_lord, sub_lord, sub_sub_lord) = kp_lords(p.longitude);
+    for (idx, p) in planets.iter().enumerate() {
+        let p_lon = kp_lons[idx];
+        let p_rashi = kp_rashis[idx];
+        let p_deg = p_lon % 30.0;
+        let (sign_lord, star_lord, sub_lord, sub_sub_lord) = kp_lords(p_lon);
         let bhava = *planet_house.get(&p.name).unwrap_or(&p.house);
 
         // KP Significators (Levels A..D):
@@ -141,32 +173,68 @@ pub fn compute_kp(
         // D: Houses owned by planet itself
         let mut sigs = Vec::new();
         if let Some(&sl_h) = planet_house.get(&star_lord) {
-            if !sigs.contains(&sl_h) {
-                sigs.push(sl_h);
-            }
+            push_unique(&mut sigs, sl_h);
         }
-        if !sigs.contains(&bhava) {
-            sigs.push(bhava);
-        }
+        push_unique(&mut sigs, bhava);
         if let Some(sl_owns) = owns.get(&star_lord) {
             for &oh in sl_owns {
-                if !sigs.contains(&oh) {
-                    sigs.push(oh);
-                }
+                push_unique(&mut sigs, oh);
             }
         }
         if let Some(p_owns) = owns.get(&p.name) {
             for &oh in p_owns {
-                if !sigs.contains(&oh) {
-                    sigs.push(oh);
+                push_unique(&mut sigs, oh);
+            }
+        }
+
+        // Classical KP Node Rule: Rahu & Ketu act as agents of conjunct planets, aspecting planets, and sign lord
+        if idx >= 7 {
+            // 1. Conjunct planets in same sign
+            for j in 0..7 {
+                if kp_rashis[j] == p_rashi {
+                    if let Some(&jh) = planet_house.get(PLANET_NAMES[j]) {
+                        push_unique(&mut sigs, jh);
+                    }
+                    if let Some(j_owns) = owns.get(PLANET_NAMES[j]) {
+                        for &oh in j_owns {
+                            push_unique(&mut sigs, oh);
+                        }
+                    }
+                }
+            }
+            // 2. Aspecting planets (Parashara Graha Drishti onto node's sign)
+            for j in 0..7 {
+                if kp_rashis[j] == p_rashi {
+                    continue;
+                }
+                let h_diff = ((p_rashi + 12 - kp_rashis[j]) % 12) + 1;
+                let aspects = match j {
+                    2 => matches!(h_diff, 4 | 7 | 8),
+                    4 => matches!(h_diff, 5 | 7 | 9),
+                    6 => matches!(h_diff, 3 | 7 | 10),
+                    _ => h_diff == 7,
+                };
+                if aspects {
+                    if let Some(&jh) = planet_house.get(PLANET_NAMES[j]) {
+                        push_unique(&mut sigs, jh);
+                    }
+                }
+            }
+            // 3. Sign dispositor (occupied + owned houses)
+            if let Some(&dh) = planet_house.get(&sign_lord) {
+                push_unique(&mut sigs, dh);
+            }
+            if let Some(d_owns) = owns.get(&sign_lord) {
+                for &oh in d_owns {
+                    push_unique(&mut sigs, oh);
                 }
             }
         }
 
         kp_planets.push(KpPlanetEntry {
             planet: p.name.clone(),
-            rashi_name: p.rashi_name.clone(),
-            dms: p.dms.clone(),
+            rashi_name: RASHI_NAMES[p_rashi].to_string(),
+            dms: format_dms(p_deg),
             bhava,
             sign_lord,
             star_lord,
@@ -176,9 +244,9 @@ pub fn compute_kp(
         });
     }
 
-    // Ruling Planets (RP): Day Lord, Lagna Sign/Star/Sub, Moon Sign/Star/Sub
+    // Ruling Planets (RP): Day Lord, Lagna Sign/Star/Sub, Moon Sign/Star/Sub (on KP Ayanamsha)
     let (asc_sign, asc_star, asc_sub, _) = kp_lords(cusp_lons[0]);
-    let (mo_sign, mo_star, mo_sub, _) = kp_lords(planets[1].longitude);
+    let (mo_sign, mo_star, mo_sub, _) = kp_lords(kp_lons[1]);
     let ruling_planets = vec![
         format!("Day Lord: {vara_lord}"),
         format!("Lagna Sign: {asc_sign}"),

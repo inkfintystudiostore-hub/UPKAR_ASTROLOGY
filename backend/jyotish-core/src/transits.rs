@@ -310,29 +310,59 @@ pub fn compute_varshaphala(req: &VarshaphalaRequest) -> Result<VarshaphalaRespon
     let muntha_lord_idx = RASHI_LORD_IDX[muntha_rashi];
     let muntha_lord = PLANET_NAMES[muntha_lord_idx].to_string();
 
-    // Panchavargeeya Bala (Tajaka 5-fold strength: Kshetra, Uchcha, Hadda, Drekkana, Navamsha)
+    // Classical Egyptian/Tajika Hadda (Terms) lord for (rashi, deg_in_rashi)
+    // Planet indices: 2=Mars, 3=Mercury, 4=Jupiter, 5=Venus, 6=Saturn
+    let hadda_lord = |rashi: usize, deg: f64| -> usize {
+        let terms: [(f64, usize); 5] = match rashi {
+            0 => [(6.0, 4), (12.0, 5), (20.0, 3), (25.0, 2), (30.0, 6)],   // Aries
+            1 => [(8.0, 5), (14.0, 3), (22.0, 4), (27.0, 6), (30.0, 2)],   // Taurus
+            2 => [(6.0, 3), (12.0, 4), (17.0, 5), (24.0, 2), (30.0, 6)],   // Gemini
+            3 => [(7.0, 2), (13.0, 5), (19.0, 3), (26.0, 4), (30.0, 6)],   // Cancer
+            4 => [(6.0, 4), (11.0, 5), (18.0, 6), (24.0, 3), (30.0, 2)],   // Leo
+            5 => [(7.0, 3), (17.0, 5), (21.0, 4), (28.0, 2), (30.0, 6)],   // Virgo
+            6 => [(6.0, 6), (14.0, 3), (21.0, 4), (28.0, 5), (30.0, 2)],   // Libra
+            7 => [(7.0, 2), (11.0, 5), (19.0, 3), (24.0, 4), (30.0, 6)],   // Scorpio
+            8 => [(12.0, 4), (17.0, 5), (21.0, 3), (26.0, 6), (30.0, 2)],  // Sagittarius
+            9 => [(7.0, 3), (14.0, 4), (22.0, 5), (26.0, 6), (30.0, 2)],   // Capricorn
+            10 => [(7.0, 3), (13.0, 5), (20.0, 4), (25.0, 2), (30.0, 6)],  // Aquarius
+            _ => [(12.0, 5), (16.0, 4), (19.0, 3), (28.0, 2), (30.0, 6)],  // Pisces
+        };
+        for (limit, lord) in terms {
+            if deg < limit {
+                return lord;
+            }
+        }
+        terms[4].1
+    };
+
+    let rel_score = |p_idx: usize, lord_idx: usize, max_pts: f64| -> f64 {
+        if lord_idx == p_idx {
+            max_pts
+        } else {
+            match NAISARGIKA_MAITRI[p_idx][lord_idx] {
+                1 => max_pts * 0.75,
+                0 => max_pts * 0.50,
+                _ => max_pts * 0.25,
+            }
+        }
+    };
+
+    // Panchavargeeya Bala (Tajaka 5-fold strength: Kshetra 30, Uchcha 20, Hadda 15, Drekkana 10, Navamsha 5 -> /4 = 0..20)
     let mut pvb = Vec::with_capacity(7);
     for i in 0..7 {
         let p = &v_planets[i];
-        let sign_lord = RASHI_LORD_IDX[p.rashi];
-        let kshetra = if sign_lord == i {
-            30.0
-        } else {
-            match NAISARGIKA_MAITRI[i][sign_lord] {
-                1 => 22.5,
-                0 => 15.0,
-                _ => 7.5,
-            }
-        };
+        let kshetra = rel_score(i, RASHI_LORD_IDX[p.rashi], 30.0);
         let debil = normalize_deg(EXALTATION_DEG[i] + 180.0);
         let mut d_deb = (p.longitude - debil).abs();
         if d_deb > 180.0 {
             d_deb = 360.0 - d_deb;
         }
         let uchcha = (d_deb / 180.0) * 20.0;
-        let hadda = 10.0;
-        let drekkana = 7.5;
-        let navamsha = if p.vargottama { 5.0 } else { 2.5 };
+        let hadda = rel_score(i, hadda_lord(p.rashi, p.degree_in_rashi), 15.0);
+        let drek_r = crate::vargas::varga_rashi(p.longitude, 3);
+        let drekkana = rel_score(i, RASHI_LORD_IDX[drek_r], 10.0);
+        let nav_r = crate::vargas::varga_rashi(p.longitude, 9);
+        let navamsha = rel_score(i, RASHI_LORD_IDX[nav_r], 5.0);
         let total = ((kshetra + uchcha + hadda + drekkana + navamsha) / 4.0 * 10.0).round() / 10.0;
         pvb.push(PanchavargeeyaEntry {
             planet: PLANET_NAMES[i].to_string(),
@@ -340,7 +370,7 @@ pub fn compute_varshaphala(req: &VarshaphalaRequest) -> Result<VarshaphalaRespon
         });
     }
 
-    // Varsheshwara (Lord of the Year): strongest among the 5 Panchadhikaris
+    // Varsheshwara (Lord of the Year): strongest among the 5 Panchadhikaris that aspects Varsha Lagna
     let (sr_jd, ss_jd) = compute_sunrise_sunset(
         &eph,
         jd,
@@ -350,30 +380,51 @@ pub fn compute_varshaphala(req: &VarshaphalaRequest) -> Result<VarshaphalaRespon
         req.birth_data.altitude,
     );
     let is_day = jd >= sr_jd && jd <= ss_jd;
+    // Classical Tajika Nilakanthi Tri-rashi Pati table by Varsha Lagna sign
+    let trirashi_pati = if is_day {
+        [0, 5, 6, 5, 4, 1, 3, 2, 6, 2, 4, 1][v_lagna.rashi]
+    } else {
+        [4, 1, 3, 2, 0, 5, 6, 5, 6, 2, 4, 1][v_lagna.rashi]
+    };
     let candidates = [
         muntha_lord_idx,
         RASHI_LORD_IDX[natal_lagna.rashi],
         RASHI_LORD_IDX[v_lagna.rashi],
-        if is_day { 0 } else { 1 }, // Tri-rashi / Day-Night lord proxy
+        trirashi_pati,
         RASHI_LORD_IDX[v_planets[if is_day { 0 } else { 1 }].rashi],
     ];
-    let best_idx = *candidates
+    // Tajika aspects on Varsha Lagna: planets in houses 1, 3, 4, 5, 7, 9, 10, 11 (not 2, 6, 8, 12)
+    let aspects_varsha_lagna = |idx: usize| -> bool {
+        let h = ((v_planets[idx].rashi + 12 - v_lagna.rashi) % 12) + 1;
+        matches!(h, 1 | 3 | 4 | 5 | 7 | 9 | 10 | 11)
+    };
+    let best_idx = candidates
         .iter()
-        .max_by(|&&a, &&b| {
+        .copied()
+        .filter(|&c| aspects_varsha_lagna(c))
+        .max_by(|&a, &b| {
             pvb[a]
                 .score
                 .partial_cmp(&pvb[b].score)
                 .unwrap_or(std::cmp::Ordering::Equal)
         })
-        .unwrap_or(&muntha_lord_idx);
+        .or_else(|| {
+            candidates.iter().copied().max_by(|&a, &b| {
+                pvb[a]
+                    .score
+                    .partial_cmp(&pvb[b].score)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+        })
+        .unwrap_or(muntha_lord_idx);
     let varsheshwara = PLANET_NAMES[best_idx].to_string();
 
-    // Mudda Dasha for this solar return year
+    // Mudda Dasha for this solar return year (classical Tajika uses Natal Moon nakshatra)
     let local_jd = jd + req.birth_data.tz_offset / 24.0;
     let (sy, sm, sd, _) = swisseph::date::revjul(local_jd, CalendarType::Gregorian);
     let start_date = NaiveDate::from_ymd_opt(sy, sm as u32, sd as u32)
         .unwrap_or_else(|| NaiveDate::from_ymd_opt(req.target_year, 1, 1).unwrap());
-    let mudda_dasha = compute_mudda_dasha(start_date, v_planets[1].longitude);
+    let mudda_dasha = compute_mudda_dasha(start_date, natal_planets[1].longitude);
 
     // Key Tajaka Sahams (A - B + Asc, with 30° adjustment if Asc not between B and A)
     let calc_saham = |a: f64, b: f64, asc: f64| -> f64 {

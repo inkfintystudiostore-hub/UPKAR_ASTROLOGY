@@ -189,11 +189,34 @@ pub fn compute_shadbala(
     sunrise_jd: f64,
     sunset_jd: f64,
 ) -> Vec<ShadbalaEntry> {
+    compute_shadbala_with_mc(lagna, planets, jd_ut, sunrise_jd, sunset_jd, None)
+}
+
+/// Classical Shadbala with exact MC (10th cusp) sidereal longitude for true Dig Bala
+pub fn compute_shadbala_with_mc(
+    lagna: &PlanetPosition,
+    planets: &[PlanetPosition],
+    jd_ut: f64,
+    sunrise_jd: f64,
+    sunset_jd: f64,
+    mc_sidereal_lon: Option<f64>,
+) -> Vec<ShadbalaEntry> {
     let required_rupas = [6.5, 6.0, 5.0, 7.0, 6.5, 5.5, 5.0];
     let naisargika = [60.0, 51.43, 17.14, 25.71, 34.29, 42.86, 8.57];
     let is_day = jd_ut >= sunrise_jd && jd_ut <= sunset_jd;
     let sun_lon = planets[0].longitude;
     let moon_lon = planets[1].longitude;
+
+    // Panchadha Maitri (5-fold friendship) based on D-1 temporary positions
+    let panchadha = |p1: usize, p2: usize| -> i8 {
+        if p1 == p2 {
+            return 2;
+        }
+        let nat = NAISARGIKA_MAITRI[p1][p2];
+        let dist = ((planets[p2].rashi + 12 - planets[p1].rashi) % 12) + 1;
+        let temp: i8 = if matches!(dist, 2 | 3 | 4 | 10 | 11 | 12) { 1 } else { -1 };
+        nat + temp
+    };
 
     // Midnight to noon progress for Natonnata Bala
     let day_mid = (sunrise_jd + sunset_jd) / 2.0;
@@ -208,35 +231,82 @@ pub fn compute_shadbala(
     }
     let shukla_paksha_bala = elong / 3.0; // 0..60
 
-    let mut out = Vec::with_capacity(7);
+    // Vedic weekday (0=Sun..6=Sat -> planet index via [0,1,2,3,4,5,6])
+    let wd_at_jd = |t_jd: f64| -> usize {
+        ((t_jd + 1.5).floor() as i64).rem_euclid(7) as usize
+    };
+    let vara_wd = if jd_ut < sunrise_jd {
+        (wd_at_jd(sunrise_jd) + 6) % 7
+    } else {
+        wd_at_jd(sunrise_jd)
+    };
+    let vara_lord_idx = [0usize, 1, 2, 3, 4, 5, 6][vara_wd];
+
+    // Hora lord (Chaldean order: Sun(0), Ven(5), Mer(3), Moon(1), Sat(6), Jup(4), Mar(2))
+    let chaldean_idx = [0usize, 5, 3, 1, 6, 4, 2];
+    let hora_start = [0usize, 3, 6, 2, 5, 1, 4][vara_wd];
+    let hora_k = if is_day {
+        let day_h = ((sunset_jd - sunrise_jd).max(0.1)) / 12.0;
+        (((jd_ut - sunrise_jd).max(0.0) / day_h).floor() as usize).min(11)
+    } else if jd_ut > sunset_jd {
+        let night_h = ((sunrise_jd + 1.0 - sunset_jd).max(0.1)) / 12.0;
+        12 + (((jd_ut - sunset_jd).max(0.0) / night_h).floor() as usize).min(11)
+    } else {
+        let prev_ss = sunset_jd - 1.0;
+        let night_h = ((sunrise_jd - prev_ss).max(0.1)) / 12.0;
+        12 + (((jd_ut - prev_ss).max(0.0) / night_h).floor() as usize).min(11)
+    };
+    let hora_lord_idx = chaldean_idx[(hora_start + hora_k) % 7];
+
+    // Abda (Year) & Masa (Month) lords from Mesha Sankranti and current Solar Month ingress
+    let days_since_mesha = sun_lon / 0.985647;
+    let abda_lord_idx = [0usize, 1, 2, 3, 4, 5, 6][wd_at_jd(jd_ut - days_since_mesha)];
+    let days_since_sankranti = planets[0].degree_in_rashi / 0.985647;
+    let masa_lord_idx = [0usize, 1, 2, 3, 4, 5, 6][wd_at_jd(jd_ut - days_since_sankranti)];
+
+    // True 10th (MC) and 4th (IC) cusps for Dig Bala
+    let mc_lon = mc_sidereal_lon.unwrap_or_else(|| normalize_deg(lagna.longitude + 270.0));
+    let ic_lon = normalize_deg(mc_lon + 180.0);
+    let desc_lon = normalize_deg(lagna.longitude + 180.0);
+
+    let mut sthana_arr = [0.0f64; 7];
+    let mut dig_arr = [0.0f64; 7];
+    let mut kala_arr = [0.0f64; 7];
+    let mut chesta_arr = [0.0f64; 7];
+    let mut drik_arr = [0.0f64; 7];
+    let mut uchcha_arr = [0.0f64; 7];
+
+    let eps = 23.4393_f64.to_radians();
 
     for i in 0..7 {
         let p = &planets[i];
 
-        // 1. Sthana Bala = Uchcha + Saptavargaja + Ojhayugma + Kendra + Drekkana
+        // 1. Sthana Bala = Uchcha + Saptavargaja (Panchadha Maitri) + Ojhayugma + Kendra + Drekkana
         let debil = normalize_deg(EXALTATION_DEG[i] + 180.0);
         let mut diff_debil = (p.longitude - debil).abs();
         if diff_debil > 180.0 {
             diff_debil = 360.0 - diff_debil;
         }
         let uchcha = diff_debil / 3.0; // 0..60
+        uchcha_arr[i] = uchcha;
 
         let mut saptavargaja = 0.0;
-        for d in [1, 2, 3, 7, 9, 12, 30] {
+        for d in [1u32, 2, 3, 7, 9, 12, 30] {
             let vr = varga_rashi(p.longitude, d);
-            let dig = if d == 1 {
-                planet_dignity(i, vr, p.degree_in_rashi)
+            let sign_lord = RASHI_LORD_IDX[vr];
+            if d == 1 && planet_dignity(i, vr, p.degree_in_rashi) == "Moolatrikona" {
+                saptavargaja += 45.0;
+            } else if sign_lord == i {
+                saptavargaja += 30.0;
             } else {
-                varga_planet_dignity(i, vr)
-            };
-            saptavargaja += match dig.as_str() {
-                "Moolatrikona" => 45.0,
-                "Own Sign" | "Exalted" => 30.0,
-                "Friend" => 15.0,
-                "Neutral" => 10.0,
-                "Enemy" => 4.0,
-                _ => 2.0,
-            };
+                saptavargaja += match panchadha(i, sign_lord) {
+                    2 => 20.0,  // Adhi Mitra
+                    1 => 15.0,  // Mitra
+                    0 => 10.0,  // Sama
+                    -1 => 4.0,  // Shatru
+                    _ => 2.0,   // Adhi Shatru
+                };
+            }
         }
 
         let is_odd_sign = p.rashi % 2 == 0;
@@ -257,24 +327,23 @@ pub fn compute_shadbala(
             _ => 0.0,
         };
 
-        let sthana_bala = uchcha + saptavargaja + ojhayugma + kendra + drekkana;
+        sthana_arr[i] = uchcha + saptavargaja + ojhayugma + kendra + drekkana;
 
-        // 2. Dig Bala (Directional Strength): max 60 at peak house, 0 at opposite
-        // Sun/Mars -> 10th, Moon/Venus -> 4th, Mercury/Jupiter -> 1st, Saturn -> 7th
-        let peak_offset = match i {
-            0 | 2 => 270.0, // 10th cusp approx Lagna + 270
-            1 | 5 => 90.0,  // 4th cusp
-            3 | 4 => 0.0,   // 1st cusp
-            _ => 180.0,     // 7th cusp
+        // 2. Dig Bala using true MC/IC/Asc/Desc points
+        // Sun/Mars -> MC (zero at IC), Moon/Venus -> IC (zero at MC), Merc/Jup -> Asc (zero at Desc), Sat -> Desc (zero at Asc)
+        let zero_pt = match i {
+            0 | 2 => ic_lon,
+            1 | 5 => mc_lon,
+            3 | 4 => desc_lon,
+            _ => lagna.longitude,
         };
-        let zero_pt = normalize_deg(lagna.longitude + peak_offset + 180.0);
         let mut d_dig = (p.longitude - zero_pt).abs();
         if d_dig > 180.0 {
             d_dig = 360.0 - d_dig;
         }
-        let dig_bala = d_dig / 3.0;
+        dig_arr[i] = d_dig / 3.0;
 
-        // 3. Kala Bala
+        // 3. Kala Bala = Natonnata + Paksha + Tribhaga + Abda + Masa + Vara + Hora + Ayana
         let natonnata = match i {
             3 => 60.0,                  // Mercury always 60
             0 | 4 | 5 => unnata,        // Sun, Jupiter, Venus strong by day
@@ -287,8 +356,7 @@ pub fn compute_shadbala(
             60.0 - shukla_paksha_bala
         };
         let paksha = if i == 1 { paksha * 2.0 } else { paksha };
-        // Tribhaga Bala (BPHS): Jupiter always gets 60; one planet rules each 1/3rd of day or night (60 virupas)
-        // Day thirds: 0=Mercury(3), 1=Sun(0), 2=Saturn(6); Night thirds: 0=Moon(1), 1=Venus(5), 2=Mars(2)
+
         let tribhaga_ruler = if is_day {
             let day_dur = (sunset_jd - sunrise_jd).max(0.1);
             let third = (((jd_ut - sunrise_jd) / (day_dur / 3.0)).floor() as usize).min(2);
@@ -303,37 +371,53 @@ pub fn compute_shadbala(
             let third = (((jd_ut - night_start).max(0.0) / (night_dur / 3.0)).floor() as usize).min(2);
             [1usize, 5, 2][third]
         };
-        let tribhaga = if i == 4 || i == tribhaga_ruler {
-            60.0
-        } else {
-            0.0
-        };
-        // Ayana Bala approximation from tropical longitude (Uttarayana vs Dakshinayana)
-        let decl_approx = 23.44 * p.tropical_longitude.to_radians().sin();
-        let ayana = match i {
-            0 | 2 | 4 | 5 => ((23.44 + decl_approx) / 46.88 * 60.0).clamp(0.0, 60.0),
-            1 | 6 => ((23.44 - decl_approx) / 46.88 * 60.0).clamp(0.0, 60.0),
-            _ => ((23.44 + decl_approx.abs()) / 46.88 * 60.0).clamp(0.0, 60.0),
-        };
-        let kala_bala = natonnata + paksha + tribhaga + ayana;
+        let tribhaga = if i == 4 || i == tribhaga_ruler { 60.0 } else { 0.0 };
 
-        // 4. Chesta Bala (Motional Strength)
-        let chesta_bala = match i {
-            0 => ayana, // Sun uses Ayana
-            1 => shukla_paksha_bala, // Moon uses Paksha
+        let abda = if i == abda_lord_idx { 15.0 } else { 0.0 };
+        let masa = if i == masa_lord_idx { 30.0 } else { 0.0 };
+        let vara = if i == vara_lord_idx { 45.0 } else { 0.0 };
+        let hora = if i == hora_lord_idx { 60.0 } else { 0.0 };
+
+        // True equatorial declination from tropical longitude + ecliptic latitude
+        let lam = p.tropical_longitude.to_radians();
+        let beta = p.latitude.to_radians();
+        let sin_dec = (beta.sin() * eps.cos() + beta.cos() * eps.sin() * lam.sin()).clamp(-1.0, 1.0);
+        let decl_deg = sin_dec.asin().to_degrees();
+        let ayana = match i {
+            0 | 2 | 4 | 5 => ((23.44 + decl_deg) / 46.88 * 60.0).clamp(0.0, 60.0),
+            1 | 6 => ((23.44 - decl_deg) / 46.88 * 60.0).clamp(0.0, 60.0),
+            _ => ((23.44 + decl_deg.abs()) / 46.88 * 60.0).clamp(0.0, 60.0),
+        };
+        let ayana_effective = if i == 0 { ayana * 2.0 } else { ayana }; // Sun Ayana Bala is doubled in BPHS
+        kala_arr[i] = natonnata + paksha + tribhaga + abda + masa + vara + hora + ayana_effective;
+
+        // 4. Chesta Bala (Synodic / Seeghrochcha elongation + Retrograde)
+        chesta_arr[i] = match i {
+            0 => ayana,              // Sun uses Ayana (0..60)
+            1 => shukla_paksha_bala, // Moon uses Paksha (0..60)
+            2 | 4 | 6 => {
+                // Superior planets: synodic elongation from Sun (0°=conjunction -> 0, 180°=opposition/retro -> 60)
+                let mut syn = (p.longitude - sun_lon).abs();
+                if syn > 180.0 {
+                    syn = 360.0 - syn;
+                }
+                let base = syn / 3.0;
+                if p.retrograde { base.max(54.0) } else { base }
+            }
             _ => {
+                // Inferior planets (Mercury, Venus): retrograde = 60, else elongation scaled to max elongation
                 if p.retrograde {
                     60.0
                 } else {
-                    let mean_speeds = [0.9856, 13.176, 0.524, 1.383, 0.083, 1.2, 0.033];
-                    let rel = (p.speed / mean_speeds[i]).clamp(0.0, 2.0);
-                    (60.0 - (rel - 1.0).abs() * 30.0).clamp(15.0, 55.0)
+                    let mut syn = (p.longitude - sun_lon).abs();
+                    if syn > 180.0 {
+                        syn = 360.0 - syn;
+                    }
+                    let max_el = if i == 3 { 28.0 } else { 47.0 };
+                    ((syn / max_el).clamp(0.0, 1.0) * 45.0).max(10.0)
                 }
             }
         };
-
-        // 5. Naisargika Bala
-        let naisargika_bala = naisargika[i];
 
         // 6. Drik Bala (Aspectual Strength)
         let mut drik = 0.0;
@@ -351,7 +435,6 @@ pub fn compute_shadbala(
                 180..=299 => (300.0 - dist) / 2.0,
                 _ => 0.0,
             };
-            // Special aspects (Mars 4/8, Jupiter 5/9, Saturn 3/10)
             let h_diff = ((p.rashi + 12 - planets[j].rashi) % 12) + 1;
             if (j == 2 && (h_diff == 4 || h_diff == 8))
                 || (j == 4 && (h_diff == 5 || h_diff == 9))
@@ -362,7 +445,44 @@ pub fn compute_shadbala(
             let benef = matches!(j, 4 | 5) || (j == 1 && shukla_paksha_bala >= 30.0) || j == 3;
             drik += if benef { aspect_val / 4.0 } else { -aspect_val / 4.0 };
         }
-        let drik_bala = drik;
+        drik_arr[i] = drik;
+    }
+
+    // Yuddha Bala (Planetary War among Mars(2), Mercury(3), Jupiter(4), Venus(5), Saturn(6) within 1° lon)
+    // Classical disc diameters (arcsec proxy): Mars 9.4, Merc 6.6, Jup 190.4, Ven 16.6, Sat 158.0
+    let disc: [f64; 7] = [0.0, 0.0, 9.4, 6.6, 190.4, 16.6, 158.0];
+    for a in 2..7 {
+        for b in (a + 1)..7 {
+            let mut dlon = (planets[a].longitude - planets[b].longitude).abs();
+            if dlon > 180.0 {
+                dlon = 360.0 - dlon;
+            }
+            if dlon <= 1.0 {
+                let s_a = sthana_arr[a] + dig_arr[a] + kala_arr[a];
+                let s_b = sthana_arr[b] + dig_arr[b] + kala_arr[b];
+                let diff = (s_a - s_b).abs();
+                let denom = (disc[a] - disc[b]).abs().max(1.0);
+                let yuddha = (diff / denom).min(60.0);
+                if planets[a].latitude >= planets[b].latitude {
+                    kala_arr[a] += yuddha;
+                    kala_arr[b] -= yuddha;
+                } else {
+                    kala_arr[b] += yuddha;
+                    kala_arr[a] -= yuddha;
+                }
+            }
+        }
+    }
+
+    let mut out = Vec::with_capacity(7);
+    for i in 0..7 {
+        let sthana_bala = sthana_arr[i];
+        let dig_bala = dig_arr[i];
+        let kala_bala = kala_arr[i];
+        let chesta_bala = chesta_arr[i];
+        let naisargika_bala = naisargika[i];
+        let drik_bala = drik_arr[i];
+        let uchcha = uchcha_arr[i];
 
         let total_virupas =
             sthana_bala + dig_bala + kala_bala + chesta_bala + naisargika_bala + drik_bala;

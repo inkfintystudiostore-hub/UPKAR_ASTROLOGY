@@ -53,16 +53,30 @@ pub fn detect_yogas(lagna: &PlanetPosition, planets: &[PlanetPosition]) -> Vec<Y
         }
     }
 
-    // 2. Gajakesari Yoga (Jupiter in Kendra from Moon)
+    // 2. Gajakesari Yoga (Jupiter in Kendra from Moon; check combustion, debilitation, and dusthana)
     let jup_from_moon = house_from(moon.rashi, jup.rashi);
     if is_kendra(jup_from_moon) {
+        let gk_strength = if jup.dignity == "Debilitated" || jup.combust {
+            "Mild"
+        } else if is_dusthana(jup.house) {
+            "Moderate"
+        } else {
+            "Strong"
+        };
+        let note_extra = if jup.combust {
+            " (tempered by combustion)"
+        } else if is_dusthana(jup.house) {
+            " (Jupiter in dusthana from Lagna — moderate effect)"
+        } else {
+            ""
+        };
         yogas.push(YogaItem {
             name: "Gajakesari Yoga".to_string(),
             category: "Chandra".to_string(),
             present: true,
-            strength: if jup.dignity == "Debilitated" { "Mild" } else { "Strong" }.to_string(),
+            strength: gk_strength.to_string(),
             planets: vec!["Jupiter".into(), "Moon".into()],
-            description: format!("Jupiter is in house {jup_from_moon} (Kendra) from Moon — bestows fame, wisdom, eloquence & lasting reputation."),
+            description: format!("Jupiter is in house {jup_from_moon} (Kendra) from Moon{note_extra} — bestows fame, wisdom, eloquence & lasting reputation."),
         });
     }
 
@@ -110,22 +124,39 @@ pub fn detect_yogas(lagna: &PlanetPosition, planets: &[PlanetPosition]) -> Vec<Y
         }
     }
 
-    // 6. General Kendra-Trikona Rajayoga
-    let kendra_lords: Vec<usize> = [0, 3, 6, 9]
+    // 6. General Kendra-Trikona Rajayoga (Conjunction, Mutual Aspect, or Parivartana Exchange)
+    let p_aspects = |p_idx: usize, target_r: usize| -> bool {
+        let h = house_from(planets[p_idx].rashi, target_r);
+        match p_idx {
+            2 => matches!(h, 4 | 7 | 8),
+            4 => matches!(h, 5 | 7 | 9),
+            6 => matches!(h, 3 | 7 | 10),
+            _ => h == 7,
+        }
+    };
+    let kendra_lords: Vec<(usize, usize)> = [0, 3, 6, 9]
         .iter()
-        .map(|&o| RASHI_LORD_IDX[(l_rashi + o) % 12])
+        .map(|&o| ((l_rashi + o) % 12, RASHI_LORD_IDX[(l_rashi + o) % 12]))
         .collect();
-    let trikona_lords: Vec<usize> = [4, 8]
+    let trikona_lords: Vec<(usize, usize)> = [4, 8]
         .iter()
-        .map(|&o| RASHI_LORD_IDX[(l_rashi + o) % 12])
+        .map(|&o| ((l_rashi + o) % 12, RASHI_LORD_IDX[(l_rashi + o) % 12]))
         .collect();
     let mut raj_pairs = Vec::new();
-    for &kl in &kendra_lords {
-        for &tl in &trikona_lords {
-            if kl != tl && planets[kl].rashi == planets[tl].rashi {
+    let mut raj_modes = Vec::new();
+    for &(kr, kl) in &kendra_lords {
+        for &(tr, tl) in &trikona_lords {
+            if kl == tl {
+                continue;
+            }
+            let conj = planets[kl].rashi == planets[tl].rashi;
+            let exchange = planets[kl].rashi == tr && planets[tl].rashi == kr;
+            let mutual_asp = !conj && p_aspects(kl, planets[tl].rashi) && p_aspects(tl, planets[kl].rashi);
+            if conj || exchange || mutual_asp {
                 let pair = (kl.min(tl), kl.max(tl));
                 if !raj_pairs.contains(&pair) {
                     raj_pairs.push(pair);
+                    raj_modes.push(if exchange { "Parivartana" } else if conj { "Conjunction" } else { "Mutual Aspect" });
                 }
             }
         }
@@ -135,17 +166,20 @@ pub fn detect_yogas(lagna: &PlanetPosition, planets: &[PlanetPosition]) -> Vec<Y
             .iter()
             .flat_map(|&(a, b)| [planets[a].name.clone(), planets[b].name.clone()])
             .collect();
+        let mode_str = raj_modes.join(", ");
         yogas.push(YogaItem {
             name: "Kendra-Trikona Rajayoga".to_string(),
             category: "Rajayoga".to_string(),
             present: true,
             strength: "Strong".to_string(),
             planets: names,
-            description: "Conjunction of Kendra and Trikona lords — grants rise in status, influence & success.".to_string(),
+            description: format!("Kendra and Trikona lords linked via {mode_str} — grants rise in status, influence & success."),
         });
     }
 
-    // 7. Viparita Rajayoga (6th, 8th, or 12th lord in 6th, 8th, or 12th)
+    // 7. Viparita Rajayoga (6th, 8th, or 12th lord in 6th, 8th, or 12th; strength depends on Lagna lord)
+    let lagna_lord = &planets[RASHI_LORD_IDX[l_rashi]];
+    let lagna_lord_strong = !is_dusthana(lagna_lord.house) && !lagna_lord.combust && lagna_lord.dignity != "Debilitated";
     for &h_off in &[5usize, 7, 11] {
         let lord_idx = RASHI_LORD_IDX[(l_rashi + h_off) % 12];
         let p = &planets[lord_idx];
@@ -159,9 +193,14 @@ pub fn detect_yogas(lagna: &PlanetPosition, planets: &[PlanetPosition]) -> Vec<Y
                 name: v_name.to_string(),
                 category: "Rajayoga".to_string(),
                 present: true,
-                strength: "Moderate".to_string(),
+                strength: if lagna_lord_strong { "Moderate" } else { "Mild" }.to_string(),
                 planets: vec![p.name.clone()],
-                description: format!("Lord of house {} placed in house {} — turns adversity into unexpected triumph.", h_off + 1, p.house),
+                description: format!(
+                    "Lord of house {} placed in house {} — turns adversity into unexpected triumph{}.",
+                    h_off + 1,
+                    p.house,
+                    if lagna_lord_strong { "" } else { " (mild while Lagna lord is under stress)" }
+                ),
             });
         }
     }
