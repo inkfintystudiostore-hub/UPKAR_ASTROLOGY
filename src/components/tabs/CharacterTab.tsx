@@ -1,12 +1,15 @@
 import React from "react";
 import type { ChartCalculationResponse } from "../../types/jyotish";
+import type { AppLang } from "../../utils/i18n";
 
 interface Props {
   data: ChartCalculationResponse;
+  lang?: AppLang;
 }
 
-export const CharacterTab: React.FC<Props> = ({ data }) => {
+export const CharacterTab: React.FC<Props> = ({ data, lang = "en" }) => {
   const c = data.character;
+  const L = (en: string, hi: string, bn: string) => (lang === "hi" ? hi : lang === "bn" ? bn : en);
 
   return (
     <div>
@@ -14,17 +17,17 @@ export const CharacterTab: React.FC<Props> = ({ data }) => {
       <div className="card" style={{ marginBottom: 14, borderTop: "3px solid var(--accent)" }}>
         <div className="card-body" style={{ padding: "18px 20px" }}>
           <div className="eyebrow" style={{ marginBottom: 4 }}>
-            8-Factor Vedic Character &amp; Personality Profile
+            {L("8-Factor Vedic Character & Personality Profile", "8-आयामी वैदिक व्यक्तित्व एवं स्वभाव विवरण", "৮-সূত্রী বৈদিক চরিত্র ও ব্যক্তিত্ব বিশ্লেষণ")}
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
             <h2 style={{ fontSize: 24, color: "var(--text-primary)" }}>
               {c.person_name} — <span className="serif-italic" style={{ color: "var(--accent)", fontSize: 27 }}>{c.headline_archetype}</span>
             </h2>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              <span className="badge badge-accent">Gana: {c.gana}</span>
-              <span className="badge badge-own">Nadi: {c.nadi}</span>
-              <span className="badge badge-neutral">Yoni: {c.yoni}</span>
-              <span className="badge badge-exalted">Deity: {c.nakshatra_deity}</span>
+              <span className="badge badge-accent">{L("Gana", "गण", "গণ")}: {c.gana}</span>
+              <span className="badge badge-own">{L("Nadi", "नाड़ी", "নাড়ী")}: {c.nadi}</span>
+              <span className="badge badge-neutral">{L("Yoni", "योनि", "যোনি")}: {c.yoni}</span>
+              <span className="badge badge-exalted">{L("Deity", "इष्ट देव", "দেবতা")}: {c.nakshatra_deity}</span>
             </div>
           </div>
           <p style={{ marginTop: 8, fontSize: 14, color: "var(--text-secondary)" }}>
@@ -37,7 +40,7 @@ export const CharacterTab: React.FC<Props> = ({ data }) => {
       <div className="grid-2" style={{ marginBottom: 14 }}>
         <div className="card">
           <div className="card-header">
-            <span>Elemental Balance (Pancha Tatva across Lagna &amp; 9 Grahas)</span>
+            <span>{L("Elemental Balance (Pancha Tatva across Lagna & 9 Grahas)", "पञ्चतत्व संतुलन (लग्न व 9 ग्रह)", "পঞ্চতত্ত্ব ভারসাম্য (লগ্ন ও ৯ গ্রহ)")}</span>
           </div>
           <div className="card-body">
             {c.elements.map((el) => (
@@ -56,7 +59,7 @@ export const CharacterTab: React.FC<Props> = ({ data }) => {
 
         <div className="card">
           <div className="card-header">
-            <span>Modality Balance (Chara / Sthira / Dwiswabhava)</span>
+            <span>{L("Modality Balance (Chara / Sthira / Dwiswabhava)", "स्वभाव संतुलन (चर / स्थिर / द्विस्वभाव)", "রাশি প্রকৃতি ভারসাম্য (চর / স্থির / দ্বিস্বভাব)")}</span>
           </div>
           <div className="card-body">
             {c.modalities.map((m) => (
@@ -71,7 +74,7 @@ export const CharacterTab: React.FC<Props> = ({ data }) => {
               </div>
             ))}
             <div style={{ marginTop: 8, fontSize: 12, color: "var(--text-muted)" }}>
-              Dominant Natal Planet: <strong style={{ color: "var(--text-primary)" }}>{c.dominant_planet}</strong>
+              {L("Dominant Natal Planet", "प्रमुख जन्म ग्रह", "প্রধান জন্মগ্রহ")}: <strong style={{ color: "var(--text-primary)" }}>{c.dominant_planet}</strong>
             </div>
           </div>
         </div>
@@ -100,10 +103,10 @@ export const CharacterTab: React.FC<Props> = ({ data }) => {
       {/* Practical Life Synthesis: Strengths, Career, Relationships, Growth */}
       <div className="grid-2">
         <div className="card">
-          <div className="card-header"><span>Core Strengths &amp; Career Inclinations</span></div>
+          <div className="card-header"><span>{L("Core Strengths & Career Inclinations", "मुख्य शक्तियाँ एवं कार्य क्षेत्र", "মূল শক্তি ও কর্মক্ষেত্র")}</span></div>
           <div className="card-body">
             <div style={{ fontWeight: 700, fontSize: 12, color: "var(--accent)", marginBottom: 5, textTransform: "uppercase" }}>
-              Core Strengths
+              {L("Core Strengths", "प्रमुख शक्तियाँ", "মূল শক্তি")}
             </div>
             <ul style={{ paddingLeft: 18, marginBottom: 12 }}>
               {c.strengths.map((s, i) => (
@@ -111,7 +114,7 @@ export const CharacterTab: React.FC<Props> = ({ data }) => {
               ))}
             </ul>
             <div style={{ fontWeight: 700, fontSize: 12, color: "var(--accent)", marginBottom: 5, textTransform: "uppercase" }}>
-              Career &amp; Vocation
+              {L("Career & Vocation", "करियर व व्यवसाय", "কর্ম ও পেশা")}
             </div>
             <ul style={{ paddingLeft: 18 }}>
               {c.career_inclinations.map((ci, i) => (
@@ -122,14 +125,14 @@ export const CharacterTab: React.FC<Props> = ({ data }) => {
         </div>
 
         <div className="card">
-          <div className="card-header"><span>Relationships &amp; Personal Growth Advice</span></div>
+          <div className="card-header"><span>{L("Relationships & Personal Growth Advice", "संबंध एवं आत्म-विकास सुझाव", "সম্পর্ক ও আত্ম-উন্নয়ন পরামর্শ")}</span></div>
           <div className="card-body">
             <div style={{ fontWeight: 700, fontSize: 12, color: "var(--accent)", marginBottom: 5, textTransform: "uppercase" }}>
-              Relationship &amp; Emotional Style
+              {L("Relationship & Emotional Style", "संबंध एवं भावनात्मक शैली", "সম্পর্ক ও মানসিক ধরণ")}
             </div>
             <p style={{ marginBottom: 12 }}>{c.relationship_style}</p>
             <div style={{ fontWeight: 700, fontSize: 12, color: "var(--accent)", marginBottom: 5, textTransform: "uppercase" }}>
-              Blind Spots &amp; Conscious Growth
+              {L("Blind Spots & Conscious Growth", "सावधानी एवं प्रगति पथ", "সতর্কতা ও উন্নতির পথ")}
             </div>
             <ul style={{ paddingLeft: 18 }}>
               {c.growth_advice.map((g, i) => (

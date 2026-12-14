@@ -135,6 +135,7 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
   const [yearFilter, setYearFilter] = useState<"all" | "peak" | "sadesati" | "dhaiya" | "double">("all");
   const [chartMetric, setChartMetric] = useState<ChartMetric>("overall");
   const [selectedCalDay, setSelectedCalDay] = useState<CalendarDayScore | null>(null);
+  const [verifyYear, setVerifyYear] = useState<number>(() => Math.min(now.getFullYear(), birth.year + 25));
 
   useEffect(() => {
     setNameDraft(birth.name);
@@ -259,6 +260,54 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
           </div>
         </div>
       )}
+
+      {data && sub === "100yr" && (() => {
+        const clampedYr = Math.max(birth.year, Math.min(birth.year + 100, verifyYear));
+        const yrEntry = data.hundred_year.find((y) => y.year === clampedYr);
+        const nearbyShift = data.turning_points.find((tp) => Math.abs((Number(tp.date.slice(0, 4)) || clampedYr) - clampedYr) <= 1);
+        return (
+          <div className="card" style={{ marginBottom: 12, borderLeft: "4px solid var(--accent)" }}>
+            <div className="card-header" style={{ flexWrap: "wrap", gap: 8 }}>
+              <span>Verify Past Life Events (Test Any Year Against Your Life)</span>
+              <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                {[
+                  ["Age 22 (Career)", birth.year + 22],
+                  ["Age 27 (Shift)", birth.year + 27],
+                  ["Age 32", birth.year + 32],
+                ].map(([lbl, y]) => (
+                  <button
+                    key={String(lbl)}
+                    type="button"
+                    className={`btn btn-sm ${clampedYr === Number(y) ? "btn-active" : ""}`}
+                    onClick={() => setVerifyYear(Number(y))}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+                <input
+                  type="number"
+                  min={birth.year}
+                  max={birth.year + 100}
+                  value={clampedYr}
+                  onChange={(e) => setVerifyYear(Number(e.target.value) || birth.year)}
+                  style={{ width: 78 }}
+                />
+              </div>
+            </div>
+            {yrEntry && (
+              <div className="card-body" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", fontSize: 12.5 }}>
+                <span className="badge badge-accent">Year {yrEntry.year} (Age {yrEntry.age})</span>
+                <span className="badge badge-own">Dasha: {yrEntry.mahadasha} / {yrEntry.antardasha}</span>
+                <span className="badge badge-neutral">Muntha: {yrEntry.muntha_rashi}</span>
+                <span className="badge badge-neutral">Score: {yrEntry.score}/100 ({yrEntry.phase_label})</span>
+                {yrEntry.sade_sati && <span className="badge badge-debilitated">Sade Sati</span>}
+                {yrEntry.dhaiya && <span className="badge badge-warn">Dhaiya</span>}
+                {nearbyShift && <span style={{ color: "var(--text-secondary)" }}>Turning Point: <strong>{nearbyShift.title}</strong> ({nearbyShift.date})</span>}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Sub-navigation: 100-Year | Turning Points | Action Calendar | Monthly | Daily | Hourly */}
       <div className="subtabs">

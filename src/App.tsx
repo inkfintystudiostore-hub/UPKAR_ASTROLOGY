@@ -682,7 +682,14 @@ export const App: React.FC = () => {
                   teaser={`Your personalized Life Blueprints, 12-House Phaladesh (EN/বাংলা/हिन्दी), Lo Shu Numerology, Dosha Scanner & Gemstone Remedies for ${birth.name} are ready.`}
                   onOpenPaywall={(feat) => setPaywallFeature(feat)}
                 >
-                  <ReportsTab data={chartData} lang={lang} />
+                  <ReportsTab
+                    data={chartData}
+                    lang={lang}
+                    onNavigate={(tKey) => {
+                      if (!READER_TABS.includes(tKey)) setReaderMode("astrologer");
+                      setActiveTab(tKey);
+                    }}
+                  />
                 </CuriosityGate>
               )}
               {activeTab === "basics" && <BasicsTab data={chartData} chartStyle={chartStyle} readerMode={readerMode} />}

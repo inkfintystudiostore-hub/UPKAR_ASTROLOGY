@@ -11,12 +11,15 @@ import {
   Sparkles,
   TrendingUp,
   User,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { calculatePredictions } from "../../services/api";
 import type { ChartCalculationResponse, PredictionResponse } from "../../types/jyotish";
 import { buildConsultationWhatsAppUrl } from "../../utils/whatsapp";
 import { downloadCosmicShareCard } from "../../utils/shareCard";
 import { localizeRashi, UI_STRINGS, type AppLang } from "../../utils/i18n";
+import { buildWhyNowSynthesis } from "../../utils/lifeInsights";
 import { GlossaryTerm } from "../GlossaryTerm";
 
 interface Props {
@@ -36,6 +39,15 @@ export const TodayBriefTab: React.FC<Props> = ({ data, lang = "en", onNavigate }
   const t = UI_STRINGS[lang];
   const [pred, setPred] = useState<PredictionResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const now = new Date();
@@ -75,6 +87,31 @@ export const TodayBriefTab: React.FC<Props> = ({ data, lang = "en", onNavigate }
   const thisYearEntry = pred?.hundred_year[currentAge] ?? pred?.hundred_year.find((y) => y.year === nowYear);
   const nextShift = pred?.turning_points[0];
   const topYogas = data.yogas.filter((y) => y.category !== "Dosha").slice(0, 4);
+  const whyNow = buildWhyNowSynthesis(data, pred, lang);
+  const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window;
+
+  const toggleSpeak = () => {
+    if (!canSpeak) return;
+    const synth = window.speechSynthesis;
+    if (speaking) {
+      synth.cancel();
+      setSpeaking(false);
+      return;
+    }
+    synth.cancel();
+    const parts = [
+      `${b.name}. ${whyNow.summary}`,
+      pred?.panchanga.abhijit_muhurta ? `Abhijit Muhurta ${pred.panchanga.abhijit_muhurta}.` : "",
+      todayDaily?.rahu_kaal ? `Rahu Kaal ${todayDaily.rahu_kaal}.` : "",
+    ].filter(Boolean);
+    const utt = new SpeechSynthesisUtterance(parts.join(" "));
+    utt.lang = lang === "hi" ? "hi-IN" : lang === "bn" ? "bn-IN" : "en-IN";
+    utt.rate = 0.95;
+    utt.onend = () => setSpeaking(false);
+    utt.onerror = () => setSpeaking(false);
+    setSpeaking(true);
+    synth.speak(utt);
+  };
 
   const waUrl = buildConsultationWhatsAppUrl(b, data, "Personal Consultation & Life Guidance");
 
@@ -124,7 +161,7 @@ export const TodayBriefTab: React.FC<Props> = ({ data, lang = "en", onNavigate }
             <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: "0 0 12px 0", lineHeight: 1.5 }}>
               {data.character.core_essence}
             </p>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
               <span className="badge badge-accent">
                 <GlossaryTerm term="Lagna">Lagna</GlossaryTerm>: {localizeRashi(data.lagna.rashi, lang)} ({data.lagna.dms})
               </span>
@@ -135,6 +172,19 @@ export const TodayBriefTab: React.FC<Props> = ({ data, lang = "en", onNavigate }
               <span className="badge badge-neutral">
                 <GlossaryTerm term="Mahadasha">Dasha</GlossaryTerm>: {chain.mahadasha} / {chain.antardasha} / {chain.pratyantardasha}
               </span>
+              {canSpeak && (
+                <button
+                  type="button"
+                  className={`btn btn-sm ${speaking ? "btn-primary" : ""}`}
+                  onClick={toggleSpeak}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
+                >
+                  {speaking ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                  {speaking
+                    ? lang === "hi" ? "रोकें" : lang === "bn" ? "থামান" : "Stop Audio"
+                    : lang === "hi" ? "सुनें" : lang === "bn" ? "শুনুন" : "Listen"}
+                </button>
+              )}
             </div>
           </div>
 
@@ -175,6 +225,35 @@ export const TodayBriefTab: React.FC<Props> = ({ data, lang = "en", onNavigate }
                 </div>
               </>
             )}
+          </div>
+        </div>
+      </div>
+
+      {/* Why Now: Dasha × Transit Synthesis */}
+      <div className="card" style={{ borderLeft: "4px solid var(--accent-2)" }}>
+        <div className="card-header">
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <Sparkles size={14} /> {whyNow.title}
+          </span>
+        </div>
+        <div className="card-body" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55 }}>{whyNow.summary}</p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 8 }}>
+            {whyNow.triggers.map((tr) => (
+              <div
+                key={tr.label}
+                style={{
+                  padding: "8px 10px",
+                  borderRadius: 8,
+                  background: "var(--bg-surface-2)",
+                  border: `1px solid ${tr.tone === "warn" ? "var(--warning)" : tr.tone === "good" ? "var(--success)" : "var(--border)"}`,
+                  fontSize: 12,
+                }}
+              >
+                <div style={{ fontWeight: 700, marginBottom: 2 }}>{tr.label}</div>
+                <div style={{ color: "var(--text-secondary)" }}>{tr.detail}</div>
+              </div>
+            ))}
           </div>
         </div>
       </div>
@@ -261,6 +340,12 @@ export const TodayBriefTab: React.FC<Props> = ({ data, lang = "en", onNavigate }
                 <strong>Next Major Shift ({nextShift.date}):</strong> {nextShift.title}
               </div>
             )}
+            <div style={{ fontSize: 11.5, paddingTop: 4, borderTop: "1px dashed var(--border)", color: "var(--text-secondary)" }}>
+              <strong style={{ color: "var(--success)" }}>Do:</strong>{" "}
+              {topHours[0] ? `${topHours[0].time_window} (${topHours[0].hora_lord})` : "Key calls in Abhijit"} ·{" "}
+              <strong style={{ color: "var(--danger)" }}>Avoid:</strong>{" "}
+              {todayDaily?.moon_house === 8 ? "Major signings (Chandrashtama)" : "New starts in Rahu Kaal"}
+            </div>
           </div>
         </div>
 

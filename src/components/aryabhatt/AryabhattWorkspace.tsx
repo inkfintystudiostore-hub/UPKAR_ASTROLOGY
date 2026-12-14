@@ -5,6 +5,7 @@ import { localizeDignity, type AppLang } from "../../utils/i18n";
 import { getSavThresholds } from "../../utils/lifeInsights";
 import { build12HousePhaladesh, buildClassicalRemediesAndGuardrails } from "../../utils/phaladesh";
 import { EastIndianChart } from "../charts/EastIndianChart";
+import { PlanetHouseDrawer, type ReadingDrawerTarget } from "../PlanetHouseDrawer";
 import { SouthIndianChart } from "../charts/SouthIndianChart";
 import { WesternWheelChart } from "../charts/WesternWheelChart";
 import { AryabhattDashaBooklet } from "./AryabhattDashaBooklet";
@@ -142,6 +143,7 @@ export const AryabhattWorkspace: React.FC<Props> = ({
   const [disabledPages, setDisabledPages] = useState<number[]>([]);
   const [showSequencer, setShowSequencer] = useState<boolean>(false);
   const [selectedBavPlanet, setSelectedBavPlanet] = useState<string>("Jupiter");
+  const [drawerTarget, setDrawerTarget] = useState<ReadingDrawerTarget | null>(null);
 
   useEffect(() => {
     localStorage.setItem("upkar_arya_pvis", planetVisual);
@@ -223,7 +225,7 @@ export const AryabhattWorkspace: React.FC<Props> = ({
       case 2:
         return <Page2Chakras data={data} lang={lang} />;
       case 3:
-        return <Page3GrahaAndLagna data={data} lang={lang} renderKundli={renderKundli} />;
+        return <Page3GrahaAndLagna data={data} lang={lang} renderKundli={renderKundli} onInspectPlanet={(id) => setDrawerTarget({ type: "planet", planetId: id })} />;
       case 4:
         return <Page4AvasthaAndJaimini data={data} lang={lang} renderKundli={renderKundli} />;
       case 5:
@@ -254,6 +256,7 @@ export const AryabhattWorkspace: React.FC<Props> = ({
             lang={lang}
             phaladesh={phaladesh}
             synthesis={classicalSynthesis}
+            onInspectHouse={(h) => setDrawerTarget({ type: "house", house: h })}
           />
         );
       case 13:
@@ -545,6 +548,7 @@ export const AryabhattWorkspace: React.FC<Props> = ({
               .map((pNum, idx, arr) => renderPatrikaSheet(pNum, idx < arr.length - 1))
           : renderPatrikaSheet(page, false)}
       </div>
+      <PlanetHouseDrawer data={data} target={drawerTarget} lang={lang} onClose={() => setDrawerTarget(null)} />
     </div>
   );
 };
@@ -744,7 +748,8 @@ const Page3GrahaAndLagna: React.FC<{
   data: ChartCalculationResponse;
   lang: AppLang;
   renderKundli: (chart: DivisionalChart, title: string, sav?: number[], size?: number) => React.ReactNode;
-}> = ({ data, lang, renderKundli }) => {
+  onInspectPlanet: (planetId: string) => void;
+}> = ({ data, lang, renderKundli, onInspectPlanet }) => {
   const rows = [data.lagna, ...data.planets];
   const d1 = data.vargas[0];
   const d9 = data.vargas.find((v) => v.code === "D9") || data.vargas[8] || d1;
@@ -786,7 +791,18 @@ const Page3GrahaAndLagna: React.FC<{
                     ? lang === "hi" ? "अस्त" : lang === "bn" ? "অস্ত" : "Combust"
                     : "—";
                 return (
-                  <tr key={pl.id} style={{ color, fontWeight: pl.abbr === "Sa" ? 700 : 600 }}>
+                  <tr
+                    key={pl.id}
+                    onClick={() => {
+                      if (!isLagna) onInspectPlanet(pl.id);
+                    }}
+                    style={{
+                      color,
+                      fontWeight: pl.abbr === "Sa" ? 700 : 600,
+                      cursor: isLagna ? "default" : "pointer",
+                    }}
+                    title={isLagna ? undefined : "Click for plain-language planet reading"}
+                  >
                     <td>{formatAryaPlanet(pl.abbr || pl.id, lang)}</td>
                     <td>{formatAryaRashi(pl.rashi, lang)}</td>
                     <td className="mono">{pl.dms}</td>
@@ -1421,7 +1437,8 @@ const Page12YogasAndPhaladesh: React.FC<{
   lang: AppLang;
   phaladesh: ReturnType<typeof build12HousePhaladesh>;
   synthesis: ReturnType<typeof buildClassicalRemediesAndGuardrails>;
-}> = ({ data, lang, phaladesh, synthesis }) => (
+  onInspectHouse: (house: number) => void;
+}> = ({ data, lang, phaladesh, synthesis, onInspectHouse }) => (
   <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
     <div style={{ border: "1.5px solid #111", padding: 12, background: "#FFFEFA", display: "flex", flexDirection: "column", gap: 6 }}>
       <div className="arya-section-title" style={{ marginBottom: 4 }}>
@@ -1497,7 +1514,12 @@ const Page12YogasAndPhaladesh: React.FC<{
         </thead>
         <tbody>
           {phaladesh.map((hp) => (
-            <tr key={hp.house}>
+            <tr
+              key={hp.house}
+              onClick={() => onInspectHouse(hp.house)}
+              style={{ cursor: "pointer" }}
+              title="Click for deep house & lord reading"
+            >
               <td style={{ fontWeight: 700, whiteSpace: "nowrap" }}>H{hp.house}</td>
               <td style={{ whiteSpace: "nowrap" }}>{hp.rashi.split(" ")[0]} · {formatAryaPlanet(hp.lord, lang)}</td>
               <td className="mono" style={{ whiteSpace: "nowrap" }}>

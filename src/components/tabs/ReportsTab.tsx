@@ -1,16 +1,18 @@
 import React, { useMemo, useState } from "react";
 import { Gem, Grid, MessageCircle, ShieldCheck, Sparkles, User } from "lucide-react";
 import type { ChartCalculationResponse } from "../../types/jyotish";
-import { buildLifeReports, computeRemedies, getSavThresholds, scanDoshas } from "../../utils/lifeInsights";
+import { buildLifeReports, computeRemedies, computeTopicPeakWindows, getSavThresholds, scanDoshas } from "../../utils/lifeInsights";
 import { computeNumerology } from "../../utils/numerology";
 import { build12HousePhaladesh, buildClassicalRemediesAndGuardrails } from "../../utils/phaladesh";
-import type { AppLang } from "../../utils/i18n";
+import { localizePlanet, type AppLang } from "../../utils/i18n";
 import { buildConsultationWhatsAppUrl } from "../../utils/whatsapp";
+import { PlanetHouseDrawer, type ReadingDrawerTarget } from "../PlanetHouseDrawer";
 import { CharacterTab } from "./CharacterTab";
 
 interface Props {
   data: ChartCalculationResponse;
   lang?: AppLang;
+  onNavigate?: (tab: "dashas" | "predictions") => void;
 }
 
 function doshaBadge(status: "Clear" | "Cancelled" | "Mild" | "Active"): string {
@@ -26,10 +28,20 @@ function scoreColor(score: number): string {
   return "var(--warning)";
 }
 
-export const ReportsTab: React.FC<Props> = ({ data, lang = "en" }) => {
+export const ReportsTab: React.FC<Props> = ({ data, lang = "en", onNavigate }) => {
   const [sub, setSub] = useState<"blueprints" | "phaladesh" | "numerology" | "doshas" | "remedies" | "character">("blueprints");
+  const [drawerTarget, setDrawerTarget] = useState<ReadingDrawerTarget | null>(null);
+  const L = (en: string, hi: string, bn: string) => (lang === "hi" ? hi : lang === "bn" ? bn : en);
 
   const blueprints = useMemo(() => buildLifeReports(data), [data]);
+  const peakWindowsByTopic = useMemo(
+    () => ({
+      career: computeTopicPeakWindows(data, "career"),
+      marriage: computeTopicPeakWindows(data, "marriage"),
+      wealth: computeTopicPeakWindows(data, "wealth"),
+    }),
+    [data]
+  );
   const doshas = useMemo(() => scanDoshas(data), [data]);
   const remedies = useMemo(() => computeRemedies(data), [data]);
   const numerology = useMemo(() => computeNumerology(data.birth_data, lang), [data.birth_data, lang]);
@@ -43,22 +55,22 @@ export const ReportsTab: React.FC<Props> = ({ data, lang = "en" }) => {
     <div>
       <div className="subtabs">
         <button className={`btn btn-sm ${sub === "blueprints" ? "btn-active" : ""}`} onClick={() => setSub("blueprints")}>
-          <Sparkles size={13} /> Career · Marriage · Wealth
+          <Sparkles size={13} /> {L("Career · Marriage · Wealth", "करियर · विवाह · धन", "কর্ম · বিবাহ · ধন")}
         </button>
         <button className={`btn btn-sm ${sub === "phaladesh" ? "btn-active" : ""}`} onClick={() => setSub("phaladesh")}>
-          <Grid size={13} /> 12-House Phaladesh
+          <Grid size={13} /> {L("12-House Phaladesh", "12-भाव फलादेश", "১২-ভাব ফলাদেশ")}
         </button>
         <button className={`btn btn-sm ${sub === "numerology" ? "btn-active" : ""}`} onClick={() => setSub("numerology")}>
-          <Sparkles size={13} /> Numerology &amp; Lo Shu
+          <Sparkles size={13} /> {L("Numerology & Lo Shu", "अंकज्योतिष व लो शू", "সংখ্যাতত্ত্ব ও লো শু")}
         </button>
         <button className={`btn btn-sm ${sub === "doshas" ? "btn-active" : ""}`} onClick={() => setSub("doshas")}>
-          <ShieldCheck size={13} /> Dosha Scanner {activeDoshaCount > 0 ? `(${activeDoshaCount})` : "(Clear)"}
+          <ShieldCheck size={13} /> {L("Dosha Scanner", "दोष जांच", "দোষ পরীক্ষা")} {activeDoshaCount > 0 ? `(${activeDoshaCount})` : L("(Clear)", "(शुभ)", "(মুক্ত)")}
         </button>
         <button className={`btn btn-sm ${sub === "remedies" ? "btn-active" : ""}`} onClick={() => setSub("remedies")}>
-          <Gem size={13} /> Gemstones &amp; Remedies
+          <Gem size={13} /> {L("Gemstones & Remedies", "रत्न व उपाय", "রত্ন ও প্রতিকার")}
         </button>
         <button className={`btn btn-sm ${sub === "character" ? "btn-active" : ""}`} onClick={() => setSub("character")}>
-          <User size={13} /> Personality Profile
+          <User size={13} /> {L("Personality Profile", "व्यक्तित्व", "ব্যক্তিত্ব")}
         </button>
       </div>
 
@@ -131,10 +143,31 @@ export const ReportsTab: React.FC<Props> = ({ data, lang = "en" }) => {
                   }}
                 >
                   <span>
-                    <strong>Guidance:</strong> {bp.guidance}
+                    <strong>{L("Guidance:", "मार्गदर्शन:", "পরামর্শ:")}</strong> {bp.guidance}
                   </span>
-                  <span className="badge badge-accent">Key Window: {bp.timing}</span>
+                  <span className="badge badge-accent">{L("Key Window:", "मुख्य समय:", "মূল সময়:")} {bp.timing}</span>
                 </div>
+                {peakWindowsByTopic[bp.id]?.length > 0 && (
+                  <div style={{ marginTop: 10 }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: "var(--text-muted)", marginBottom: 6 }}>
+                      {L("Top 3 Peak Dasha Windows (When Will This Happen?)", "शीर्ष 3 दशा अवधि (कब घटित होगा?)", "শীর্ষ ৩টি দশা সময়কাল (কখন ঘটবে?)")}
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                      {peakWindowsByTopic[bp.id].map((w) => (
+                        <button
+                          key={`${w.md}-${w.ad}-${w.start_date}`}
+                          type="button"
+                          className={`btn btn-sm ${w.is_current ? "btn-primary" : ""}`}
+                          onClick={() => onNavigate?.("dashas")}
+                          title={w.reason}
+                          style={{ fontSize: 11.5 }}
+                        >
+                          {localizePlanet(w.md, lang)}–{localizePlanet(w.ad, lang)} ({w.start_date.slice(0, 7)} → {w.end_date.slice(0, 7)})
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           ))}
@@ -171,12 +204,20 @@ export const ReportsTab: React.FC<Props> = ({ data, lang = "en" }) => {
               {phaladesh.map((hp) => (
                 <div
                   key={hp.house}
+                  onClick={() => setDrawerTarget({ type: "house", house: hp.house })}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") setDrawerTarget({ type: "house", house: hp.house });
+                  }}
                   style={{
                     padding: "10px 12px",
                     borderRadius: 8,
                     background: "var(--bg-surface-2)",
                     border: "1px solid var(--border)",
+                    cursor: "pointer",
                   }}
+                  title={L("Click for deep house & lord reading", "विस्तृत भाव फल के लिए क्लिक करें", "বিস্তারিত ভাব ফলের জন্য ক্লিক করুন")}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 4 }}>
                     <strong style={{ fontSize: 12.5 }}>H{hp.house}: {hp.title}</strong>
@@ -485,7 +526,9 @@ export const ReportsTab: React.FC<Props> = ({ data, lang = "en" }) => {
       )}
 
       {/* 4. PERSONALITY PROFILE */}
-      {sub === "character" && <CharacterTab data={data} />}
+      {sub === "character" && <CharacterTab data={data} lang={lang} />}
+
+      <PlanetHouseDrawer data={data} target={drawerTarget} lang={lang} onClose={() => setDrawerTarget(null)} />
     </div>
   );
 };

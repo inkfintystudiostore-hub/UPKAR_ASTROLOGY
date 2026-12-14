@@ -1,4 +1,5 @@
-import type { ChartCalculationResponse, PlanetPosition } from "../types/jyotish";
+import type { ChartCalculationResponse, PlanetPosition, PredictionResponse } from "../types/jyotish";
+import { localizeDignity, localizePlanet, localizeRashi, type AppLang } from "./i18n";
 
 const RASHI_LORD_IDX = [2, 5, 3, 1, 0, 3, 5, 2, 4, 6, 6, 4]; // 0=Sun..6=Saturn
 const PLANET_NAMES = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"];
@@ -536,4 +537,190 @@ export function buildLifeReports(chart: ChartCalculationResponse): LifeBlueprint
       timing: kpProp?.timing_window || `Active under ${chart.active_dasha_chain.mahadasha}–${chart.active_dasha_chain.antardasha}`,
     },
   ];
+}
+
+export interface WhyNowSynthesis {
+  title: string;
+  summary: string;
+  triggers: { label: string; detail: string; tone: "good" | "warn" | "neutral" }[];
+}
+
+export function buildWhyNowSynthesis(
+  chart: ChartCalculationResponse,
+  pred: PredictionResponse | null,
+  lang: AppLang = "en"
+): WhyNowSynthesis {
+  const L = (en: string, hi: string, bn: string) => (lang === "hi" ? hi : lang === "bn" ? bn : en);
+  const chain = chart.active_dasha_chain;
+  const mdP = chart.planets.find((p) => p.name === chain.mahadasha);
+  const adP = chart.planets.find((p) => p.name === chain.antardasha);
+  const todayDaily = pred?.daily_week[0];
+  const nowYear = new Date().getFullYear();
+  const age = Math.max(0, Math.min(100, nowYear - chart.birth_data.year));
+  const yrEntry = pred?.hundred_year[age] ?? pred?.hundred_year.find((y) => y.year === nowYear);
+  const savTh = getSavThresholds(chart.ashtakavarga.sav_total);
+
+  const mdNameLoc = localizePlanet(chain.mahadasha, lang);
+  const adNameLoc = localizePlanet(chain.antardasha, lang);
+  const pdNameLoc = localizePlanet(chain.pratyantardasha, lang);
+
+  const mdDig = mdP ? localizeDignity(mdP.dignity, lang) : "";
+  const adDig = adP ? localizeDignity(adP.dignity, lang) : "";
+  const mdBhava = mdP ? chart.bhava_bala?.find((b) => b.house === mdP.house) : undefined;
+  const adBhava = adP ? chart.bhava_bala?.find((b) => b.house === adP.house) : undefined;
+  const mdPeriod = chart.dashas[0]?.mahadashas.find((m) => m.lord === chain.mahadasha);
+  const adPeriod = mdPeriod?.sub_periods.find((a) => a.lord === chain.antardasha);
+  const mdEnd = mdPeriod?.end_date || "";
+  const adEnd = adPeriod?.end_date || "";
+
+  const triggers: WhyNowSynthesis["triggers"] = [];
+
+  if (mdP) {
+    triggers.push({
+      label: L(`Mahadasha: ${mdNameLoc} (H${mdP.house})`, `महादशा: ${mdNameLoc} (भाव ${mdP.house})`, `মহাদশা: ${mdNameLoc} (ভাব ${mdP.house})`),
+      detail: L(
+        `Placed in ${localizeRashi(mdP.rashi, lang)} (${mdDig})${mdBhava ? ` · Bhava Bala #${mdBhava.rank}` : ""}${mdEnd ? `. Ends ${mdEnd}.` : "."}`,
+        `${localizeRashi(mdP.rashi, lang)} में (${mdDig})${mdBhava ? ` · भाव बल #${mdBhava.rank}` : ""}${mdEnd ? `। समाप्ति ${mdEnd}।` : "।"}`,
+        `${localizeRashi(mdP.rashi, lang)}-তে (${mdDig})${mdBhava ? ` · ভাব বল #${mdBhava.rank}` : ""}${mdEnd ? `। শেষ ${mdEnd}।` : "।"}`
+      ),
+      tone: ["Exalted", "Own Sign", "Moolatrikona", "Friend"].includes(mdP.dignity) ? "good" : "neutral",
+    });
+  }
+
+  if (adP) {
+    triggers.push({
+      label: L(`Antardasha: ${adNameLoc} (H${adP.house})`, `अन्तर्दशा: ${adNameLoc} (भाव ${adP.house})`, `অন্তর্দশা: ${adNameLoc} (ভাব ${adP.house})`),
+      detail: L(
+        `Placed in ${localizeRashi(adP.rashi, lang)} (${adDig})${adBhava ? ` · Bhava Bala #${adBhava.rank}` : ""}${adEnd ? `. Ends ${adEnd}.` : "."}`,
+        `${localizeRashi(adP.rashi, lang)} में (${adDig})${adBhava ? ` · भाव बल #${adBhava.rank}` : ""}${adEnd ? `। समाप्ति ${adEnd}।` : "।"}`,
+        `${localizeRashi(adP.rashi, lang)}-তে (${adDig})${adBhava ? ` · ভাব বল #${adBhava.rank}` : ""}${adEnd ? `। শেষ ${adEnd}।` : "।"}`
+      ),
+      tone: [6, 8, 12].includes(adP.house) ? "warn" : "good",
+    });
+  }
+
+  if (todayDaily) {
+    const chandra8 = todayDaily.moon_house === 8;
+    const goodMoon = [1, 3, 6, 7, 10, 11].includes(todayDaily.moon_house);
+    const highSav = todayDaily.sav_bindus >= savTh.high;
+    triggers.push({
+      label: L(
+        `Transit Moon: ${todayDaily.moon_rashi} (H${todayDaily.moon_house} from Janma)`,
+        `गोचर चंद्र: ${todayDaily.moon_rashi} (जन्म से भाव ${todayDaily.moon_house})`,
+        `গোচর চন্দ্র: ${todayDaily.moon_rashi} (জন্ম থেকে ভাব ${todayDaily.moon_house})`
+      ),
+      detail: L(
+        `${chandra8 ? "Chandrashtama (H8): avoid impulsive commitments" : goodMoon ? "Favorable Chandrabala" : "Moderate Chandrabala"} · SAV ${todayDaily.sav_bindus}${highSav ? " (High support)" : ""}.`,
+        `${chandra8 ? "चंद्राष्टम (भाव 8): जल्दबाज़ी से बचें" : goodMoon ? "शुभ चंद्रबल" : "मध्यम चंद्रबल"} · SAV ${todayDaily.sav_bindus}${highSav ? " (उच्च बल)" : ""}।`,
+        `${chandra8 ? "চন্দ্রাষ্টম (ভাব ৮): তাড়াহুড়ো এড়িয়ে চলুন" : goodMoon ? "শুভ চন্দ্রবল" : "মধ্যম চন্দ্রবল"} · SAV ${todayDaily.sav_bindus}${highSav ? " (উচ্চ বল)" : ""}।`
+      ),
+      tone: chandra8 ? "warn" : goodMoon ? "good" : "neutral",
+    });
+  }
+
+  if (yrEntry) {
+    const ssActive = yrEntry.sade_sati || yrEntry.dhaiya;
+    triggers.push({
+      label: L(
+        `Annual Chapter (${yrEntry.year}): ${yrEntry.phase_label}`,
+        `वार्षिक चक्र (${yrEntry.year}): ${yrEntry.phase_label}`,
+        `বার্ষিক অধ্যায় (${yrEntry.year}): ${yrEntry.phase_label}`
+      ),
+      detail: L(
+        `${yrEntry.sade_sati ? "Sade Sati active" : yrEntry.dhaiya ? "Dhaiya active" : "Saturn transit clear"} · Best: ${yrEntry.domains.best_domain} · Watch: ${yrEntry.domains.caution_domain}.`,
+        `${yrEntry.sade_sati ? "साढ़ेसाती सक्रिय" : yrEntry.dhaiya ? "ढैया सक्रिय" : "शनि गोचर अनुकूल"} · श्रेष्ठ: ${yrEntry.domains.best_domain} · सतर्क: ${yrEntry.domains.caution_domain}।`,
+        `${yrEntry.sade_sati ? "সাড়েসাতি সক্রিয়" : yrEntry.dhaiya ? "ঢাইয়া সক্রিয়" : "শনি গোচর অনুকূল"} · সেরা: ${yrEntry.domains.best_domain} · সতর্ক: ${yrEntry.domains.caution_domain}।`
+      ),
+      tone: ssActive ? "warn" : "good",
+    });
+  }
+
+  const summary = L(
+    `Running ${mdNameLoc}–${adNameLoc}–${pdNameLoc} activates House ${mdP?.house ?? 1} & House ${adP?.house ?? 1}${todayDaily ? ` while today's Moon in H${todayDaily.moon_house} (${todayDaily.sav_bindus} SAV) sets a ${todayDaily.score}/100 daily pace.` : "."}`,
+    `वर्तमान ${mdNameLoc}–${adNameLoc}–${pdNameLoc} दशा भाव ${mdP?.house ?? 1} व भाव ${adP?.house ?? 1} को सक्रिय कर रही है${todayDaily ? `, और चंद्र गोचर (भाव ${todayDaily.moon_house}, SAV ${todayDaily.sav_bindus}) आज ${todayDaily.score}/100 गति दे रहा है।` : "।"}`,
+    `বর্তমান ${mdNameLoc}–${adNameLoc}–${pdNameLoc} দশা ভাব ${mdP?.house ?? 1} ও ভাব ${adP?.house ?? 1} সক্রিয় করছে${todayDaily ? `, এবং আজকের চন্দ্র গোচর (ভাব ${todayDaily.moon_house}, SAV ${todayDaily.sav_bindus}) ${todayDaily.score}/100 গতি দিচ্ছে।` : "।"}`
+  );
+
+  return {
+    title: L("Why Now? — Dasha × Transit Synthesis", "अभी ऐसा क्यों? — दशा × गोचर विश्लेषण", "এখন কেন এমন? — দশা × গোচর বিশ্লেষণ"),
+    summary,
+    triggers,
+  };
+}
+
+export interface TopicPeakWindow {
+  md: string;
+  ad: string;
+  start_date: string;
+  end_date: string;
+  score: number;
+  is_current: boolean;
+  reason: string;
+}
+
+export function computeTopicPeakWindows(
+  chart: ChartCalculationResponse,
+  topicId: "career" | "marriage" | "wealth"
+): TopicPeakWindow[] {
+  const vim = chart.dashas[0];
+  if (!vim) return [];
+  const lagnaR = chart.lagna.rashi;
+  const lordOf = (h: number) => PLANET_NAMES[RASHI_LORD_IDX[(lagnaR + h - 1) % 12]];
+
+  const topicHouses = topicId === "career" ? [10, 1, 9, 11] : topicId === "marriage" ? [7, 2, 11, 5] : [2, 11, 9, 5, 4];
+  const topicKarakas = topicId === "career" ? ["Sun", "Mercury", "Saturn"] : topicId === "marriage" ? ["Venus", "Jupiter"] : ["Jupiter", "Venus", "Mercury"];
+  const keyLords = new Set(topicHouses.map(lordOf));
+  const birthYear = chart.birth_data.year;
+
+  const scored: TopicPeakWindow[] = [];
+  for (const md of vim.mahadashas) {
+    const mdStartYr = Number(md.start_date.slice(0, 4)) || birthYear;
+    if (mdStartYr > birthYear + 82) break;
+    const mdP = chart.planets.find((p) => p.name === md.lord);
+    const mdIsLord = keyLords.has(md.lord);
+    const mdInHouse = mdP ? topicHouses.includes(mdP.house) : false;
+    const mdKaraka = topicKarakas.includes(md.lord);
+
+    for (const ad of md.sub_periods) {
+      const adEndYr = Number(ad.end_date.slice(0, 4)) || birthYear;
+      if (adEndYr < birthYear + 16 || adEndYr > birthYear + 85) continue;
+      const adP = chart.planets.find((p) => p.name === ad.lord);
+      const adIsLord = keyLords.has(ad.lord);
+      const adInHouse = adP ? topicHouses.includes(adP.house) : false;
+      const adKaraka = topicKarakas.includes(ad.lord);
+
+      let pts = 0;
+      const reasons: string[] = [];
+      if (mdIsLord) { pts += 3; reasons.push(`${md.lord} rules key house`); }
+      if (adIsLord) { pts += 3; reasons.push(`${ad.lord} rules key house`); }
+      if (mdInHouse) { pts += 2; reasons.push(`${md.lord} in H${mdP?.house}`); }
+      if (adInHouse) { pts += 2; reasons.push(`${ad.lord} in H${adP?.house}`); }
+      if (mdKaraka) pts += 1;
+      if (adKaraka) pts += 1;
+      if (adP && ["Exalted", "Own Sign", "Moolatrikona"].includes(adP.dignity)) pts += 2;
+      if (ad.is_current || md.is_current) pts += 1;
+
+      if (pts >= 4) {
+        scored.push({
+          md: md.lord,
+          ad: ad.lord,
+          start_date: ad.start_date,
+          end_date: ad.end_date,
+          score: pts,
+          is_current: Boolean(ad.is_current),
+          reason: reasons.slice(0, 2).join(" · ") || `${topicId} significator period`,
+        });
+      }
+    }
+  }
+
+  scored.sort((a, b) => Number(b.is_current) - Number(a.is_current) || b.score - a.score || a.start_date.localeCompare(b.start_date));
+  const picked: TopicPeakWindow[] = [];
+  for (const w of scored) {
+    if (picked.length >= 3) break;
+    if (!picked.some((p) => p.md === w.md && Math.abs(Number(p.start_date.slice(0, 4)) - Number(w.start_date.slice(0, 4))) < 3)) {
+      picked.push(w);
+    }
+  }
+  return picked;
 }
