@@ -5,10 +5,12 @@ import { SouthIndianChart } from "./charts/SouthIndianChart";
 import { EastIndianChart } from "./charts/EastIndianChart";
 import { SudarshanaChakra } from "./charts/SudarshanaChakra";
 import { buildLifeReports, computeRemedies, scanDoshas } from "../utils/lifeInsights";
+import { localizePlanet, localizeRashi, PRINT_STRINGS, type AppLang } from "../utils/i18n";
 
 interface Props {
   data: ChartCalculationResponse;
   chartStyle: ChartStyle;
+  lang?: AppLang;
   onClose: () => void;
 }
 
@@ -65,9 +67,11 @@ const PRESETS: Record<"quick" | "complete" | "pro", Record<SectionKey, boolean>>
   },
 };
 
-export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose }) => {
+export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, lang = "en", onClose }) => {
+  const [printLang, setPrintLang] = useState<AppLang>(lang);
   const [preset, setPreset] = useState<"quick" | "complete" | "pro">("complete");
   const [sections, setSections] = useState<Record<SectionKey, boolean>>(PRESETS.complete);
+  const ps = PRINT_STRINGS[printLang];
 
   const applyPreset = (p: "quick" | "complete" | "pro") => {
     setPreset(p);
@@ -98,7 +102,17 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
       <div className="modal-box print-sheet" style={{ width: 900 }} onClick={(e) => e.stopPropagation()}>
         <div className="card-header no-print">
           <span>Janma Kundli Booklet Builder — {b.name}</span>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <select
+              value={printLang}
+              onChange={(e) => setPrintLang(e.target.value as AppLang)}
+              style={{ padding: "2px 6px", fontSize: 11 }}
+              title="Booklet Language"
+            >
+              <option value="en">English</option>
+              <option value="bn">বাংলা (Bengali)</option>
+              <option value="hi">हिन्दी (Hindi)</option>
+            </select>
             <button
               className={`btn btn-sm ${preset === "quick" ? "btn-active" : ""}`}
               onClick={() => applyPreset("quick")}
@@ -164,11 +178,11 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
             <div style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
               <img src="/brand/lotus.png" alt="Upkar Astrology" style={{ width: 34, height: 26, objectFit: "contain" }} />
               <div style={{ fontFamily: "Marcellus, Georgia, serif", fontSize: 21, letterSpacing: "0.08em", color: "#3f401c" }}>
-                UPKAR ASTROLOGY — JANMA KUNDLI REPORT
+                {ps.reportTitle}
               </div>
             </div>
             <div style={{ fontSize: 11.5, color: "#7a7656", marginTop: 2 }}>
-              Vedic Astrology · Since 1990 · By Tarun Sengupta (Gold Medalist, Jyotish Ratna) · Asansol, West Bengal · +91 70019 14791
+              {ps.subtitle}
             </div>
             <div style={{ fontSize: 13, marginTop: 4 }}>
               <strong>{b.name}</strong> · {b.year}-{String(b.month).padStart(2, "0")}-{String(b.day).padStart(2, "0")}{" "}
@@ -185,11 +199,11 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
           {sections.charts && (
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 18 }}>
               <div style={{ textAlign: "center" }}>
-                <div style={{ fontWeight: 700, marginBottom: 6 }}>Rashi Chart (D-1)</div>
+                <div style={{ fontWeight: 700, marginBottom: 6 }}>{ps.rashiChart}</div>
                 {renderChart(d1)}
               </div>
               <div style={{ textAlign: "center" }}>
-                <div style={{ fontWeight: 700, marginBottom: 6 }}>Navamsha Chart (D-9)</div>
+                <div style={{ fontWeight: 700, marginBottom: 6 }}>{ps.navamshaChart}</div>
                 {renderChart(d9)}
               </div>
             </div>
@@ -207,7 +221,7 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
             >
               {sections.chalit && data.bhava_chalit && (
                 <div style={{ textAlign: "center" }}>
-                  <div style={{ fontWeight: 700, marginBottom: 6 }}>Nirayana Bhava Chalit (Sripati)</div>
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>{ps.chalitChart}</div>
                   {renderChart(data.bhava_chalit.chart)}
                   <div style={{ fontSize: 10.5, color: "#555", marginTop: 4 }}>
                     Shifted:{" "}
@@ -220,7 +234,7 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
               )}
               {sections.sudarshana && (
                 <div style={{ textAlign: "center" }}>
-                  <div style={{ fontWeight: 700, marginBottom: 6 }}>Sudarshana Chakra (Lagna · Moon · Sun)</div>
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>{ps.sudarshanaTitle}</div>
                   <SudarshanaChakra data={data} size={250} />
                 </div>
               )}
@@ -229,24 +243,24 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
 
           {sections.planets && (
             <>
-              <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Graha Sthiti (Planetary Longitudes)</h4>
+              <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>{ps.grahaSthiti}</h4>
               <table className="data-table" style={{ marginBottom: 16, border: "1px solid #ddd" }}>
                 <thead>
                   <tr>
-                    <th>Body</th>
-                    <th>Rashi</th>
-                    <th>Longitude</th>
-                    <th>Nakshatra</th>
-                    <th>House</th>
-                    <th>Dignity</th>
-                    <th>Karaka</th>
+                    <th>{ps.colBody}</th>
+                    <th>{ps.colRashi}</th>
+                    <th>{ps.colLon}</th>
+                    <th>{ps.colNak}</th>
+                    <th>{ps.colHouse}</th>
+                    <th>{ps.colDignity}</th>
+                    <th>{ps.colKaraka}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {[data.lagna, ...data.planets].map((pl) => (
                     <tr key={pl.id}>
-                      <td style={{ fontWeight: 700 }}>{pl.name}</td>
-                      <td>{pl.rashi_name}</td>
+                      <td style={{ fontWeight: 700 }}>{localizePlanet(pl.name, printLang)}</td>
+                      <td>{localizeRashi(pl.rashi, printLang)}</td>
                       <td className="mono">{pl.dms}</td>
                       <td>{pl.nakshatra_name} P{pl.pada}</td>
                       <td>{pl.house}</td>
@@ -270,7 +284,7 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
             >
               {sections.dashas && (
                 <div>
-                  <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Vimshottari Mahadasha</h4>
+                  <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>{ps.mahadasha}</h4>
                   <table className="data-table" style={{ border: "1px solid #ddd" }}>
                     <thead>
                       <tr>
@@ -296,7 +310,7 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
 
               {sections.strengths && (
                 <div>
-                  <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Shadbala, Vimsopaka &amp; Key Yogas</h4>
+                  <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>{ps.shadbalaTitle}</h4>
                   <table className="data-table" style={{ border: "1px solid #ddd", marginBottom: 10 }}>
                     <thead>
                       <tr>
@@ -334,7 +348,7 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
           {sections.ashtakavarga && (
             <div style={{ marginBottom: 16 }}>
               <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>
-                Ashtakavarga Summary (BAV &amp; SAV = {data.ashtakavarga.sav_total})
+                {ps.ashtakavargaTitle} ({data.ashtakavarga.sav_total})
               </h4>
               <table className="data-table" style={{ border: "1px solid #ddd" }}>
                 <thead>
@@ -381,7 +395,7 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
           {sections.character && (
             <div style={{ borderTop: "1px solid #ddd", paddingTop: 12, marginBottom: 14 }}>
               <h4 style={{ marginBottom: 4, color: "#3f401c" }}>
-                Character Profile — {data.character.headline_archetype}
+                {ps.characterTitle} — {data.character.headline_archetype}
               </h4>
               <p style={{ fontSize: 12, marginBottom: 6 }}>{data.character.core_essence}</p>
               <div style={{ fontSize: 11.5, color: "#444" }}>
@@ -396,7 +410,7 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
 
           {sections.blueprints && (
             <div style={{ borderTop: "1px solid #ddd", paddingTop: 12, marginBottom: 14 }}>
-              <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Life Blueprints (Career · Marriage · Wealth)</h4>
+              <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>{ps.blueprintsTitle}</h4>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
                 {blueprints.map((bp) => (
                   <div key={bp.id} style={{ border: "1px solid #e2ddd2", borderRadius: 6, padding: 8, fontSize: 11 }}>
@@ -416,7 +430,7 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
           {sections.remedies && (
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, borderTop: "1px solid #ddd", paddingTop: 12 }}>
               <div>
-                <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Dosha &amp; Parihara Scanner</h4>
+                <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>{ps.doshasTitle}</h4>
                 <table className="data-table" style={{ border: "1px solid #ddd" }}>
                   <thead>
                     <tr>
@@ -438,7 +452,7 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
               </div>
 
               <div>
-                <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Gemstones (Ratna) &amp; Upayas</h4>
+                <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>{ps.remediesTitle}</h4>
                 <div style={{ fontSize: 11, display: "flex", flexDirection: "column", gap: 6 }}>
                   {remedies.gemstones.map((g) => (
                     <div key={g.role} style={{ border: "1px solid #e2ddd2", borderRadius: 5, padding: 6 }}>
@@ -456,7 +470,7 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
           )}
 
           <div style={{ marginTop: 14, paddingTop: 10, borderTop: "2px solid #3f401c", textAlign: "center", fontSize: 11, color: "#555" }}>
-            For personal 1-on-1 consultation &amp; gemstone verification: <strong>Tarun Sengupta (Jyotish Ratna)</strong> · WhatsApp / Call <strong>+91 70019 14791</strong> · https://upkar-jyotish-suite.vercel.app
+            {ps.footerCta} · https://upkar-jyotish-suite.vercel.app
           </div>
         </div>
       </div>

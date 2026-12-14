@@ -133,3 +133,147 @@ export const UI_STRINGS: Record<
     bookWhatsApp: "व्हाट्सएप पर परामर्श लें",
   },
 };
+
+const PLANET_LOCALIZED: Record<AppLang, Record<string, string>> = {
+  en: {
+    "Lagna (Asc)": "Lagna (Asc)",
+    Sun: "Sun",
+    Moon: "Moon",
+    Mars: "Mars",
+    Mercury: "Mercury",
+    Jupiter: "Jupiter",
+    Venus: "Venus",
+    Saturn: "Saturn",
+    Rahu: "Rahu",
+    Ketu: "Ketu",
+  },
+  bn: {
+    "Lagna (Asc)": "লগ্ন (Asc)",
+    Sun: "রবি (Sun)",
+    Moon: "চন্দ্র (Moon)",
+    Mars: "মঙ্গল (Mars)",
+    Mercury: "বুধ (Mercury)",
+    Jupiter: "বৃহস্পতি (Jupiter)",
+    Venus: "শুক্র (Venus)",
+    Saturn: "শনি (Saturn)",
+    Rahu: "রাহু (Rahu)",
+    Ketu: "কেতু (Ketu)",
+  },
+  hi: {
+    "Lagna (Asc)": "लग्न (Asc)",
+    Sun: "सूर्य (Sun)",
+    Moon: "चंद्र (Moon)",
+    Mars: "मंगल (Mars)",
+    Mercury: "बुध (Mercury)",
+    Jupiter: "बृहस्पति (Jupiter)",
+    Venus: "शुक्र (Venus)",
+    Saturn: "शनि (Saturn)",
+    Rahu: "राहु (Rahu)",
+    Ketu: "केतु (Ketu)",
+  },
+};
+
+export function localizePlanet(name: string, lang: AppLang): string {
+  return PLANET_LOCALIZED[lang][name] || name;
+}
+
+export const PRINT_STRINGS: Record<
+  AppLang,
+  {
+    reportTitle: string;
+    subtitle: string;
+    rashiChart: string;
+    navamshaChart: string;
+    chalitChart: string;
+    sudarshanaTitle: string;
+    grahaSthiti: string;
+    colBody: string;
+    colRashi: string;
+    colLon: string;
+    colNak: string;
+    colHouse: string;
+    colDignity: string;
+    colKaraka: string;
+    mahadasha: string;
+    shadbalaTitle: string;
+    ashtakavargaTitle: string;
+    characterTitle: string;
+    blueprintsTitle: string;
+    doshasTitle: string;
+    remediesTitle: string;
+    footerCta: string;
+  }
+> = {
+  en: {
+    reportTitle: "UPKAR ASTROLOGY — JANMA KUNDLI REPORT",
+    subtitle: "Vedic Astrology · Since 1990 · By Tarun Sengupta (Gold Medalist, Jyotish Ratna) · Asansol, West Bengal · +91 70019 14791",
+    rashiChart: "Rashi Chart (D-1)",
+    navamshaChart: "Navamsha Chart (D-9)",
+    chalitChart: "Nirayana Bhava Chalit (Sripati)",
+    sudarshanaTitle: "Sudarshana Chakra (Lagna · Moon · Sun)",
+    grahaSthiti: "Graha Sthiti (Planetary Longitudes)",
+    colBody: "Body",
+    colRashi: "Rashi",
+    colLon: "Longitude",
+    colNak: "Nakshatra",
+    colHouse: "House",
+    colDignity: "Dignity",
+    colKaraka: "Karaka",
+    mahadasha: "Vimshottari Mahadasha",
+    shadbalaTitle: "Shadbala, Vimsopaka & Key Yogas",
+    ashtakavargaTitle: "Ashtakavarga Summary (BAV & SAV)",
+    characterTitle: "Character Profile",
+    blueprintsTitle: "Life Blueprints (Career · Marriage · Wealth)",
+    doshasTitle: "Dosha & Parihara Scanner",
+    remediesTitle: "Gemstones (Ratna) & Upayas",
+    footerCta: "For personal 1-on-1 consultation & gemstone verification: Tarun Sengupta (Jyotish Ratna) · WhatsApp / Call +91 70019 14791",
+  },
+  bn: {
+    reportTitle: "উপকার জ্যোতিষ — জন্ম কুষ্ঠি ও কোষ্ঠী বিচার",
+    subtitle: "বৈদিক জ্যোতিষ · ১৯৯০ থেকে · তরুণ সেনগুপ্ত (স্বর্ণপদকপ্রাপ্ত, জ্যোতিষ রত্ন) · আসানসোল, পশ্চিমবঙ্গ · +৯১ ৭০০১৯ ১৪৭৯১",
+    rashiChart: "রাশি চক্র (D-1)",
+    navamshaChart: "নবাংশ চক্র (D-9)",
+    chalitChart: "নিরয়ণ ভাব চলিত (শ্রীপতি)",
+    sudarshanaTitle: "সুদর্শন চক্র (লগ্ন · চন্দ্র · রবি)",
+    grahaSthiti: "গ্রহ স্থিতি (গ্রহের স্ফুট ও অবস্থান)",
+    colBody: "গ্রহ",
+    colRashi: "রাশি",
+    colLon: "স্ফুট",
+    colNak: "নক্ষত্র",
+    colHouse: "ভাব",
+    colDignity: "অবস্থা",
+    colKaraka: "কারক",
+    mahadasha: "বিংশোত্তরী মহাদশা",
+    shadbalaTitle: "ষড়বল, বিংশোপক বল ও প্রধান যোগ",
+    ashtakavargaTitle: "অষ্টকবর্গ সারণী (BAV ও SAV)",
+    characterTitle: "স্বভাব ও ব্যক্তিত্ব বিশ্লেষণ",
+    blueprintsTitle: "জীবন দিশা (কর্ম · বিবাহ · অর্থ)",
+    doshasTitle: "দোষ ও পরিহার বিচার",
+    remediesTitle: "রত্ন ধারণ ও প্রতিকার (উপায়)",
+    footerCta: "ব্যক্তিগত জ্যোতিষ পরামর্শ ও রত্ন পরীক্ষার জন্য যোগাযোগ করুন: তরুণ সেনগুপ্ত (জ্যোতিষ রত্ন) · হোয়াটসঅ্যাপ / কল +91 70019 14791",
+  },
+  hi: {
+    reportTitle: "उपकार ज्योतिष — जन्म कुंडली एवं फलादेश",
+    subtitle: "वैदिक ज्योतिष · 1990 से · तरुण सेनगुप्ता (स्वर्ण पदक विजेता, ज्योतिष रत्न) · आसनसोल, पश्चिम बंगाल · +91 70019 14791",
+    rashiChart: "राशि चक्र (D-1)",
+    navamshaChart: "नवमांश चक्र (D-9)",
+    chalitChart: "निरयण भाव चलित (श्रीपति)",
+    sudarshanaTitle: "सुदर्शन चक्र (लग्न · चंद्र · सूर्य)",
+    grahaSthiti: "ग्रह स्थिति (ग्रह स्पष्ट एवं भाव)",
+    colBody: "ग्रह",
+    colRashi: "राशि",
+    colLon: "अंश",
+    colNak: "नक्षत्र",
+    colHouse: "भाव",
+    colDignity: "स्थिति",
+    colKaraka: "कारक",
+    mahadasha: "विंशोत्तरी महादशा",
+    shadbalaTitle: "षड्बल, विंशोपक बल एवं प्रमुख योग",
+    ashtakavargaTitle: "अष्टकवर्ग सारणी (BAV एवं SAV)",
+    characterTitle: "व्यक्तित्व एवं स्वभाव विश्लेषण",
+    blueprintsTitle: "जीवन दिशा (करियर · विवाह · धन)",
+    doshasTitle: "दोष एवं परिहार परीक्षण",
+    remediesTitle: "रत्न धारण एवं उपाय",
+    footerCta: "व्यक्तिगत ज्योतिष परामर्श एवं रत्न सत्यापन हेतु संपर्क करें: तरुण सेनगुप्ता (ज्योतिष रत्न) · व्हाट्सएप / कॉल +91 70019 14791",
+  },
+};

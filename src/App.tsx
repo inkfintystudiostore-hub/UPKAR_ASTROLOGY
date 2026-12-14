@@ -34,6 +34,7 @@ import {
 import type { BirthData, ChartCalculationResponse, ChartStyle, ReaderMode } from "./types/jyotish";
 import { OpeningIntake } from "./components/OpeningIntake";
 import { BirthDataModal } from "./components/BirthDataModal";
+import { BtrModal } from "./components/BtrModal";
 import { PrintReportModal } from "./components/PrintReportModal";
 import { BasicsTab } from "./components/tabs/BasicsTab";
 import { VargasTab } from "./components/tabs/VargasTab";
@@ -111,6 +112,7 @@ export const App: React.FC = () => {
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const t = UI_STRINGS[lang];
   const [showBirthModal, setShowBirthModal] = useState(false);
+  const [showBtrModal, setShowBtrModal] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showRectBar, setShowRectBar] = useState(false);
   const [showProMenu, setShowProMenu] = useState(false);
@@ -340,6 +342,14 @@ export const App: React.FC = () => {
                 <button
                   onClick={() => {
                     setShowProMenu(false);
+                    setShowBtrModal(true);
+                  }}
+                >
+                  <Sparkles size={13} /> Guided BTR (Life Events)
+                </button>
+                <button
+                  onClick={() => {
+                    setShowProMenu(false);
                     handlePrashnaNow();
                   }}
                 >
@@ -402,6 +412,13 @@ export const App: React.FC = () => {
               {label}
             </button>
           ))}
+          <button
+            className="btn btn-sm btn-primary"
+            style={{ marginLeft: 6 }}
+            onClick={() => setShowBtrModal(true)}
+          >
+            Guided BTR Scan
+          </button>
           {chartData && (() => {
             const signShort = ["Ari", "Tau", "Gem", "Can", "Leo", "Vir", "Lib", "Sco", "Sag", "Cap", "Aqu", "Pis"];
             const d9 = chartData.vargas.find((v) => v.code === "D9");
@@ -584,10 +601,19 @@ export const App: React.FC = () => {
         />
       )}
 
+      {showBtrModal && (
+        <BtrModal
+          birth={birth}
+          onApplyBirth={(newBirth) => setBirth(newBirth)}
+          onClose={() => setShowBtrModal(false)}
+        />
+      )}
+
       {showPrintModal && chartData && (
         <PrintReportModal
           data={chartData}
           chartStyle={chartStyle}
+          lang={lang}
           onClose={() => setShowPrintModal(false)}
         />
       )}
