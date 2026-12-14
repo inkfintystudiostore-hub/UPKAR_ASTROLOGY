@@ -537,7 +537,7 @@ export const App: React.FC = () => {
                   onRenamePerson={(newName) => setBirth((prev) => ({ ...prev, name: newName }))}
                 />
               )}
-              {activeTab === "character" && <ReportsTab data={chartData} />}
+              {activeTab === "character" && <ReportsTab data={chartData} lang={lang} />}
               {activeTab === "basics" && <BasicsTab data={chartData} chartStyle={chartStyle} readerMode={readerMode} />}
               {activeTab === "vargas" && <VargasTab data={chartData} chartStyle={chartStyle} />}
               {activeTab === "dashas" && <DashasTab data={chartData} />}

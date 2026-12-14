@@ -1,12 +1,16 @@
 import React, { useMemo, useState } from "react";
-import { Gem, MessageCircle, ShieldCheck, Sparkles, User } from "lucide-react";
+import { Gem, Grid, MessageCircle, ShieldCheck, Sparkles, User } from "lucide-react";
 import type { ChartCalculationResponse } from "../../types/jyotish";
 import { buildLifeReports, computeRemedies, scanDoshas } from "../../utils/lifeInsights";
+import { computeNumerology } from "../../utils/numerology";
+import { build12HousePhaladesh } from "../../utils/phaladesh";
+import type { AppLang } from "../../utils/i18n";
 import { buildConsultationWhatsAppUrl } from "../../utils/whatsapp";
 import { CharacterTab } from "./CharacterTab";
 
 interface Props {
   data: ChartCalculationResponse;
+  lang?: AppLang;
 }
 
 function doshaBadge(status: "Clear" | "Cancelled" | "Mild" | "Active"): string {
@@ -22,12 +26,14 @@ function scoreColor(score: number): string {
   return "var(--warning)";
 }
 
-export const ReportsTab: React.FC<Props> = ({ data }) => {
-  const [sub, setSub] = useState<"blueprints" | "doshas" | "remedies" | "character">("blueprints");
+export const ReportsTab: React.FC<Props> = ({ data, lang = "en" }) => {
+  const [sub, setSub] = useState<"blueprints" | "phaladesh" | "numerology" | "doshas" | "remedies" | "character">("blueprints");
 
   const blueprints = useMemo(() => buildLifeReports(data), [data]);
   const doshas = useMemo(() => scanDoshas(data), [data]);
   const remedies = useMemo(() => computeRemedies(data), [data]);
+  const numerology = useMemo(() => computeNumerology(data.birth_data, lang), [data.birth_data, lang]);
+  const phaladesh = useMemo(() => build12HousePhaladesh(data, lang), [data, lang]);
 
   const activeDoshaCount = doshas.filter((d) => d.status === "Active").length;
 
@@ -36,6 +42,12 @@ export const ReportsTab: React.FC<Props> = ({ data }) => {
       <div className="subtabs">
         <button className={`btn btn-sm ${sub === "blueprints" ? "btn-active" : ""}`} onClick={() => setSub("blueprints")}>
           <Sparkles size={13} /> Career · Marriage · Wealth
+        </button>
+        <button className={`btn btn-sm ${sub === "phaladesh" ? "btn-active" : ""}`} onClick={() => setSub("phaladesh")}>
+          <Grid size={13} /> 12-House Phaladesh
+        </button>
+        <button className={`btn btn-sm ${sub === "numerology" ? "btn-active" : ""}`} onClick={() => setSub("numerology")}>
+          <Sparkles size={13} /> Numerology &amp; Lo Shu
         </button>
         <button className={`btn btn-sm ${sub === "doshas" ? "btn-active" : ""}`} onClick={() => setSub("doshas")}>
           <ShieldCheck size={13} /> Dosha Scanner {activeDoshaCount > 0 ? `(${activeDoshaCount})` : "(Clear)"}
@@ -124,6 +136,140 @@ export const ReportsTab: React.FC<Props> = ({ data }) => {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* 1B. 12-HOUSE PHALADESH (EN / BN / HI) */}
+      {sub === "phaladesh" && (
+        <div className="card">
+          <div className="card-header">
+            <span>12-House Classical Phaladesh — {data.birth_data.name}</span>
+            <span className="badge badge-accent">{lang === "bn" ? "বাংলা" : lang === "hi" ? "हिन्दी" : "English"}</span>
+          </div>
+          <div className="card-body" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 12 }}>
+            {phaladesh.map((hp) => (
+              <div
+                key={hp.house}
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: 8,
+                  background: "var(--bg-surface-2)",
+                  border: "1px solid var(--border)",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                  <strong style={{ fontSize: 12.5 }}>H{hp.house}: {hp.title}</strong>
+                  <span className={`badge ${hp.sav >= 30 ? "badge-exalted" : hp.sav <= 24 ? "badge-warn" : "badge-neutral"}`}>
+                    SAV {hp.sav}{hp.bhavaRank ? ` · #${hp.bhavaRank}` : ""}
+                  </span>
+                </div>
+                <p style={{ fontSize: 12, color: "var(--text-secondary)", margin: 0, lineHeight: 1.55 }}>{hp.text}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 1C. VEDIC NUMEROLOGY & LO SHU GRID */}
+      {sub === "numerology" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div className="grid-3">
+            <div className="card">
+              <div className="card-header"><span>Mulank (Birth Number)</span></div>
+              <div className="card-body">
+                <div style={{ fontSize: 28, fontWeight: 800, color: "var(--accent)" }}>{numerology.mulank}</div>
+                <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>Ruler: <strong>{numerology.rulerPlanet}</strong></div>
+              </div>
+            </div>
+            <div className="card">
+              <div className="card-header"><span>Bhagyank (Destiny Number)</span></div>
+              <div className="card-body">
+                <div style={{ fontSize: 28, fontWeight: 800, color: "var(--accent-2)" }}>{numerology.bhagyank}</div>
+                <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>Personal Year: <strong>{numerology.personalYear}</strong></div>
+              </div>
+            </div>
+            <div className="card">
+              <div className="card-header"><span>Chaldean Name Number</span></div>
+              <div className="card-body">
+                <div style={{ fontSize: 28, fontWeight: 800, color: "var(--success)" }}>{numerology.nameNumber}</div>
+                <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>Compound: <strong>{numerology.nameCompound}</strong></div>
+              </div>
+            </div>
+          </div>
+
+          <div className="split-sidebar-right">
+            <div className="card">
+              <div className="card-header"><span>Numerology Profile &amp; Lucky Vibrations</span></div>
+              <div className="card-body">
+                <p style={{ fontSize: 13, marginBottom: 10 }}>{numerology.summary}</p>
+                <div className="kv-grid" style={{ marginBottom: 12 }}>
+                  <div className="kv-row">
+                    <span className="kv-label">Lucky Days</span>
+                    <span className="kv-val">{numerology.luckyDays}</span>
+                  </div>
+                  <div className="kv-row">
+                    <span className="kv-label">Lucky Colors</span>
+                    <span className="kv-val">{numerology.luckyColors}</span>
+                  </div>
+                  <div className="kv-row">
+                    <span className="kv-label">Lucky Gemstone</span>
+                    <span className="kv-val">{numerology.luckyGem}</span>
+                  </div>
+                  <div className="kv-row">
+                    <span className="kv-label">Friendly / Caution Numbers</span>
+                    <span className="kv-val mono">
+                      {numerology.friendlyNumbers.join(", ")} / {numerology.enemyNumbers.join(", ")}
+                    </span>
+                  </div>
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {numerology.planes.map((pl) => (
+                    <span key={pl.name} className={`badge ${pl.complete ? "badge-exalted" : "badge-neutral"}`} title={pl.meaning}>
+                      {pl.complete ? "✓ " : ""}{pl.name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="card">
+              <div className="card-header"><span>Lo Shu Grid (3×3)</span></div>
+              <div className="card-body">
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, maxWidth: 240, margin: "0 auto 10px" }}>
+                  {[4, 9, 2, 3, 5, 7, 8, 1, 6].map((n) => {
+                    const cnt = numerology.loShuCounts[n] || 0;
+                    return (
+                      <div
+                        key={n}
+                        style={{
+                          aspectRatio: "1",
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          borderRadius: 8,
+                          border: "1px solid var(--border)",
+                          background: cnt > 0 ? "var(--success-soft)" : "var(--bg-surface-2)",
+                          fontWeight: 700,
+                        }}
+                      >
+                        <span className="mono" style={{ fontSize: 16, color: cnt > 0 ? "var(--success)" : "var(--text-muted)" }}>
+                          {cnt > 0 ? String(n).repeat(Math.min(cnt, 4)) : "—"}
+                        </span>
+                        <span style={{ fontSize: 9.5, color: "var(--text-muted)" }}>({n})</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                {numerology.missingRemedies.length > 0 && (
+                  <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
+                    <strong>Missing ({numerology.missingNumbers.join(", ")}):</strong>{" "}
+                    {numerology.missingRemedies.slice(0, 2).map((m) => `#${m.num}: ${m.remedy}`).join(" · ")}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

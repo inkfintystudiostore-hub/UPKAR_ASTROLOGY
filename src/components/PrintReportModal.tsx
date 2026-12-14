@@ -5,6 +5,8 @@ import { SouthIndianChart } from "./charts/SouthIndianChart";
 import { EastIndianChart } from "./charts/EastIndianChart";
 import { SudarshanaChakra } from "./charts/SudarshanaChakra";
 import { buildLifeReports, computeRemedies, scanDoshas } from "../utils/lifeInsights";
+import { computeNumerology } from "../utils/numerology";
+import { build12HousePhaladesh } from "../utils/phaladesh";
 import { localizePlanet, localizeRashi, PRINT_STRINGS, type AppLang } from "../utils/i18n";
 
 interface Props {
@@ -24,6 +26,8 @@ type SectionKey =
   | "ashtakavarga"
   | "character"
   | "blueprints"
+  | "phaladesh"
+  | "numerology"
   | "remedies";
 
 const SIGN_SHORT = ["Ari", "Tau", "Gem", "Can", "Leo", "Vir", "Lib", "Sco", "Sag", "Cap", "Aqu", "Pis"];
@@ -39,6 +43,8 @@ const PRESETS: Record<"quick" | "complete" | "pro", Record<SectionKey, boolean>>
     ashtakavarga: false,
     character: true,
     blueprints: false,
+    phaladesh: false,
+    numerology: false,
     remedies: true,
   },
   complete: {
@@ -51,6 +57,8 @@ const PRESETS: Record<"quick" | "complete" | "pro", Record<SectionKey, boolean>>
     ashtakavarga: false,
     character: true,
     blueprints: true,
+    phaladesh: true,
+    numerology: true,
     remedies: true,
   },
   pro: {
@@ -63,6 +71,8 @@ const PRESETS: Record<"quick" | "complete" | "pro", Record<SectionKey, boolean>>
     ashtakavarga: true,
     character: true,
     blueprints: true,
+    phaladesh: true,
+    numerology: true,
     remedies: true,
   },
 };
@@ -90,6 +100,8 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, lang = "en
   const doshas = scanDoshas(data);
   const remedies = computeRemedies(data);
   const blueprints = buildLifeReports(data);
+  const phaladesh = build12HousePhaladesh(data, printLang);
+  const numerology = computeNumerology(data.birth_data, printLang);
 
   const renderChart = (chart: typeof d1) => {
     if (chartStyle === "south") return <SouthIndianChart chart={chart} size={250} />;
@@ -163,6 +175,8 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, lang = "en
               ["ashtakavarga", "Ashtakavarga"],
               ["character", "Character"],
               ["blueprints", "Life Blueprints"],
+              ["phaladesh", "12-House Phaladesh"],
+              ["numerology", "Numerology"],
               ["remedies", "Doshas & Remedies"],
             ] as [SectionKey, string][]
           ).map(([key, label]) => (
@@ -424,6 +438,47 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, lang = "en
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {sections.phaladesh && (
+            <div style={{ borderTop: "1px solid #ddd", paddingTop: 12, marginBottom: 14 }}>
+              <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>
+                {printLang === "bn"
+                  ? "দ্বাদশ ভাব ফলাদেশ (১২টি ভাবের বিস্তারিত বিচার)"
+                  : printLang === "hi"
+                    ? "द्वादश भाव फलादेश (12 भावों का विस्तृत फल)"
+                    : "12-House Classical Phaladesh"}
+              </h4>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                {phaladesh.map((hp) => (
+                  <div key={hp.house} style={{ border: "1px solid #e2ddd2", borderRadius: 5, padding: 7, fontSize: 10.5 }}>
+                    <div style={{ fontWeight: 700, marginBottom: 2 }}>
+                      H{hp.house}: {hp.title} (SAV {hp.sav})
+                    </div>
+                    <div style={{ color: "#333", lineHeight: 1.45 }}>{hp.text}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {sections.numerology && (
+            <div style={{ borderTop: "1px solid #ddd", paddingTop: 12, marginBottom: 14 }}>
+              <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>
+                {printLang === "bn"
+                  ? "বৈদিক সংখ্যা জ্যোতিষ ও লো-শু গ্রিড"
+                  : printLang === "hi"
+                    ? "वैदिक अंक ज्योतिष एवं लो-शू ग्रिड"
+                    : "Vedic Numerology & Lo Shu Summary"}
+              </h4>
+              <div style={{ fontSize: 11.5, color: "#333", marginBottom: 4 }}>
+                <strong>Mulank:</strong> {numerology.mulank} ({numerology.rulerPlanet}) · <strong>Bhagyank:</strong>{" "}
+                {numerology.bhagyank} · <strong>Name #:</strong> {numerology.nameNumber} ({numerology.nameCompound}) ·{" "}
+                <strong>Lucky Days:</strong> {numerology.luckyDays} · <strong>Lucky Colors:</strong>{" "}
+                {numerology.luckyColors}
+              </div>
+              <div style={{ fontSize: 11, color: "#444" }}>{numerology.summary}</div>
             </div>
           )}
 

@@ -19,5 +19,26 @@ export default defineConfig({
     target: ["es2021", "chrome105", "safari13"],
     minify: "esbuild",
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/react") || id.includes("node_modules/scheduler")) {
+            return "vendor-react";
+          }
+          if (id.includes("node_modules/lucide-react")) {
+            return "vendor-icons";
+          }
+          if (
+            id.includes("src/components/tabs/PredictionsTab") ||
+            id.includes("src/components/tabs/StrengthsTab") ||
+            id.includes("src/components/tabs/TransitsTab") ||
+            id.includes("src/components/tabs/LalKitabTab") ||
+            id.includes("src/components/PrintReportModal")
+          ) {
+            return "pro-modules";
+          }
+        },
+      },
+    },
   },
 });
