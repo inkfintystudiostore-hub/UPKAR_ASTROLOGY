@@ -1,12 +1,18 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Printer } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, ListOrdered, Printer } from "lucide-react";
 import type { BirthData, ChartCalculationResponse, DivisionalChart } from "../../types/jyotish";
 import { localizeDignity, type AppLang } from "../../utils/i18n";
 import { getSavThresholds } from "../../utils/lifeInsights";
 import { build12HousePhaladesh, buildClassicalRemediesAndGuardrails } from "../../utils/phaladesh";
 import { EastIndianChart } from "../charts/EastIndianChart";
 import { SouthIndianChart } from "../charts/SouthIndianChart";
+import { WesternWheelChart } from "../charts/WesternWheelChart";
 import { AryabhattDashaBooklet } from "./AryabhattDashaBooklet";
+import {
+  Page13TransitsAndSadeSati,
+  Page14MatchingPatrika,
+  Page15VarshaphalaAndRemedies,
+} from "./AryabhattExtraPages";
 import { AryabhattKundliChart } from "./AryabhattKundliChart";
 import { AryabhattSudarshanaChart } from "./AryabhattSudarshanaChart";
 import {
@@ -18,21 +24,24 @@ import {
   formatDmyDate,
   formatSpeedDms,
   getPlanetColor,
+  type PlanetVisualStyle,
   RASHI_LORD_COLORS,
 } from "./aryabhattTheme";
 
 interface Props {
   data: ChartCalculationResponse;
   birth: BirthData;
+  savedCharts?: BirthData[];
   lang: AppLang;
   onUpdateBirth: (next: BirthData) => void;
   onSwitchToUpkar: () => void;
 }
 
-type KundliSubStyle = "lotus" | "straight" | "east" | "south";
+type KundliSubStyle = "lotus" | "straight" | "east" | "south" | "western";
 type FontScale = "normal" | "large" | "xlarge";
 
-const TOTAL_PAGES = 12;
+const TOTAL_PAGES = 15;
+const DEFAULT_PAGE_ORDER = Array.from({ length: TOTAL_PAGES }, (_, i) => i + 1);
 
 const PAGE_LABELS: Record<AppLang, string[]> = {
   en: [
@@ -48,6 +57,9 @@ const PAGE_LABELS: Record<AppLang, string[]> = {
     "10. Ashtakavarga & Bala",
     "11. KP Paddhati",
     "12. Yogas & Phaladesh",
+    "13. Transits & Sade Sati",
+    "14. Kundli Matching",
+    "15. Varshaphala & Remedies",
   ],
   hi: [
     "1. जन्म विवरण",
@@ -62,6 +74,9 @@ const PAGE_LABELS: Record<AppLang, string[]> = {
     "10. अष्टकवर्ग व बल",
     "11. कृष्णमूर्ति",
     "12. योग व फलादेश",
+    "13. गोचर व साढ़ेसाती",
+    "14. कुण्डली मिलान",
+    "15. वर्षफल व उपाय",
   ],
   bn: [
     "1. জন্ম বিবরণ",
@@ -76,6 +91,9 @@ const PAGE_LABELS: Record<AppLang, string[]> = {
     "10. অষ্টকবর্গ ও বল",
     "11. কৃষ্ণমূর্তি",
     "12. যোগ ও ফলাদেশ",
+    "13. গোচর ও সাড়েসাতি",
+    "14. কুণ্ডলী মিলন",
+    "15. বর্ষফল ও প্রতিকার",
   ],
 };
 
@@ -103,6 +121,7 @@ const pad2 = (n: number) => String(n).padStart(2, "0");
 export const AryabhattWorkspace: React.FC<Props> = ({
   data,
   birth,
+  savedCharts = [],
   lang,
   onUpdateBirth,
   onSwitchToUpkar,
@@ -115,7 +134,18 @@ export const AryabhattWorkspace: React.FC<Props> = ({
     return saved === "large" || saved === "xlarge" ? saved : "normal";
   });
   const [kundliStyle, setKundliStyle] = useState<KundliSubStyle>("lotus");
+  const [planetVisual, setPlanetVisual] = useState<PlanetVisualStyle>(() => {
+    const saved = localStorage.getItem("upkar_arya_pvis");
+    return saved === "abbr" || saved === "glyph" || saved === "orb" ? saved : "text";
+  });
+  const [pageOrder, setPageOrder] = useState<number[]>(DEFAULT_PAGE_ORDER);
+  const [disabledPages, setDisabledPages] = useState<number[]>([]);
+  const [showSequencer, setShowSequencer] = useState<boolean>(false);
   const [selectedBavPlanet, setSelectedBavPlanet] = useState<string>("Jupiter");
+
+  useEffect(() => {
+    localStorage.setItem("upkar_arya_pvis", planetVisual);
+  }, [planetVisual]);
 
   useEffect(() => {
     setPageInput(String(page));
@@ -152,6 +182,7 @@ export const AryabhattWorkspace: React.FC<Props> = ({
           sav={sav}
           size={size}
           variant={kundliStyle}
+          planetVisual={planetVisual}
         />
       );
     }
@@ -163,8 +194,10 @@ export const AryabhattWorkspace: React.FC<Props> = ({
         <div className="arya-alt-chart">
           {kundliStyle === "east" ? (
             <EastIndianChart chart={chart} sav={sav} size={size} />
-          ) : (
+          ) : kundliStyle === "south" ? (
             <SouthIndianChart chart={chart} sav={sav} size={size} />
+          ) : (
+            <WesternWheelChart chart={chart} sav={sav} size={size} />
           )}
         </div>
       </div>
@@ -196,7 +229,7 @@ export const AryabhattWorkspace: React.FC<Props> = ({
       case 5:
         return <Page5ChandraAndChalit data={data} lang={lang} renderKundli={renderKundli} />;
       case 6:
-        return <AryabhattSudarshanaChart data={data} lang={lang} size={420} />;
+        return <AryabhattSudarshanaChart data={data} lang={lang} size={420} planetVisual={planetVisual} />;
       case 7:
         return <AryabhattDashaBooklet data={data} lang={lang} initialMode="mahadasha" />;
       case 8:
@@ -221,6 +254,20 @@ export const AryabhattWorkspace: React.FC<Props> = ({
             lang={lang}
             phaladesh={phaladesh}
             synthesis={classicalSynthesis}
+          />
+        );
+      case 13:
+        return <Page13TransitsAndSadeSati data={data} birth={birth} lang={lang} />;
+      case 14:
+        return <Page14MatchingPatrika birth={birth} savedCharts={savedCharts} lang={lang} />;
+      case 15:
+        return (
+          <Page15VarshaphalaAndRemedies
+            data={data}
+            birth={birth}
+            lang={lang}
+            synthesis={classicalSynthesis}
+            renderKundli={renderKundli}
           />
         );
       default:
@@ -331,6 +378,7 @@ export const AryabhattWorkspace: React.FC<Props> = ({
                   ["straight", "North"],
                   ["east", "East"],
                   ["south", "South"],
+                  ["western", "Western"],
                 ] as [KundliSubStyle, string][]
               ).map(([k, lbl]) => (
                 <button
@@ -342,6 +390,33 @@ export const AryabhattWorkspace: React.FC<Props> = ({
                 </button>
               ))}
             </div>
+
+            <div className="arya-seg" title="Planet Visual Style">
+              {(
+                [
+                  ["text", "Text"],
+                  ["abbr", "2-Let"],
+                  ["glyph", "Glyph"],
+                  ["orb", "Orb"],
+                ] as [PlanetVisualStyle, string][]
+              ).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  className={planetVisual === k ? "active" : ""}
+                  onClick={() => setPlanetVisual(k)}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
+            <button
+              className={`btn btn-sm ${showSequencer ? "btn-active" : ""}`}
+              onClick={() => setShowSequencer((v) => !v)}
+              title="Customize print/view page sequence"
+            >
+              <ListOrdered size={13} /> Page Order
+            </button>
 
             <span
               className="btn btn-sm btn-active"
@@ -378,14 +453,96 @@ export const AryabhattWorkspace: React.FC<Props> = ({
             );
           })}
         </div>
+
+        {showSequencer && (
+          <div
+            style={{
+              padding: "8px 12px",
+              borderTop: "1px solid var(--border)",
+              background: "var(--bg-surface-2)",
+              fontSize: 11.5,
+              display: "flex",
+              flexWrap: "wrap",
+              gap: 6,
+              alignItems: "center",
+            }}
+          >
+            <strong>Print / All-Pages Sequence:</strong>
+            {pageOrder.map((pNum, idx) => {
+              const enabled = !disabledPages.includes(pNum);
+              return (
+                <span
+                  key={pNum}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 3,
+                    padding: "2px 6px",
+                    borderRadius: 4,
+                    border: "1px solid var(--border)",
+                    background: enabled ? "var(--bg-surface)" : "transparent",
+                    opacity: enabled ? 1 : 0.5,
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={enabled}
+                    onChange={() =>
+                      setDisabledPages((prev) =>
+                        prev.includes(pNum) ? prev.filter((x) => x !== pNum) : [...prev, pNum]
+                      )
+                    }
+                  />
+                  <span>P{pNum}</span>
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => {
+                      const next = [...pageOrder];
+                      [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                      setPageOrder(next);
+                    }}
+                    style={{ border: "none", background: "none", cursor: "pointer", padding: "0 2px" }}
+                    title="Move Left"
+                  >
+                    ‹
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === pageOrder.length - 1}
+                    onClick={() => {
+                      const next = [...pageOrder];
+                      [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
+                      setPageOrder(next);
+                    }}
+                    style={{ border: "none", background: "none", cursor: "pointer", padding: "0 2px" }}
+                    title="Move Right"
+                  >
+                    ›
+                  </button>
+                </span>
+              );
+            })}
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setPageOrder(DEFAULT_PAGE_ORDER);
+                setDisabledPages([]);
+              }}
+            >
+              Reset
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Desk & Patrika Sheets */}
       <div className="arya-desk">
         {viewAllPages
-          ? Array.from({ length: TOTAL_PAGES }, (_, idx) =>
-              renderPatrikaSheet(idx + 1, idx < TOTAL_PAGES - 1)
-            )
+          ? pageOrder
+              .filter((pNum) => !disabledPages.includes(pNum))
+              .map((pNum, idx, arr) => renderPatrikaSheet(pNum, idx < arr.length - 1))
           : renderPatrikaSheet(page, false)}
       </div>
     </div>

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { calculateDashaSublevels } from "../../services/api";
-import type { ChartCalculationResponse, DashaPeriod } from "../../types/jyotish";
+import type { ChartCalculationResponse, DashaPeriod, DashaSystemResult } from "../../types/jyotish";
 import type { AppLang } from "../../utils/i18n";
 import {
   formatAryaPlanet,
@@ -9,6 +9,57 @@ import {
   formatDmyDateTime,
   getPlanetColor,
 } from "./aryabhattTheme";
+
+function jdToIsoDate(jd: number): string {
+  const z = Math.floor(jd + 0.5);
+  let a = z;
+  if (z >= 2299161) {
+    const alpha = Math.floor((z - 1867216.25) / 36524.25);
+    a = z + 1 + alpha - Math.floor(alpha / 4);
+  }
+  const b = a + 1524;
+  const c = Math.floor((b - 122.1) / 365.25);
+  const d = Math.floor(365.25 * c);
+  const e = Math.floor((b - d) / 30.6001);
+  const day = b - d - Math.floor(30.6001 * e);
+  const month = e < 14 ? e - 1 : e - 13;
+  const year = month > 2 ? c - 4716 : c - 4715;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${year}-${p(month)}-${p(day)}`;
+}
+
+function buildTribhagiSystem(vim: DashaSystemResult): DashaSystemResult | null {
+  if (!vim || vim.mahadashas.length === 0) return null;
+  const baseJd = vim.mahadashas[0].start_jd;
+  if (!baseJd) return null;
+  const nowJd = Date.now() / 86400000 + 2440587.5;
+
+  const scalePeriod = (p: DashaPeriod): DashaPeriod => {
+    const sJd = p.start_jd ? baseJd + (p.start_jd - baseJd) / 3 : undefined;
+    const eJd = p.end_jd ? baseJd + (p.end_jd - baseJd) / 3 : undefined;
+    const isCur = sJd !== undefined && eJd !== undefined ? nowJd >= sJd && nowJd < eJd : false;
+    return {
+      ...p,
+      start_jd: sJd,
+      end_jd: eJd,
+      start_date: sJd ? jdToIsoDate(sJd) : p.start_date,
+      end_date: eJd ? jdToIsoDate(eJd) : p.end_date,
+      start_datetime: undefined,
+      end_datetime: undefined,
+      duration_years: p.duration_years / 3,
+      balance_hms: undefined,
+      is_current: isCur,
+      sub_periods: p.sub_periods.map(scalePeriod),
+    };
+  };
+
+  return {
+    system_name: "Tribhagi (40y)",
+    description: "1/3rd Vimshottari (40-year cycle × 3)",
+    total_years: 40,
+    mahadashas: vim.mahadashas.map(scalePeriod),
+  };
+}
 
 interface Props {
   data: ChartCalculationResponse;
@@ -41,7 +92,14 @@ export const AryabhattDashaBooklet: React.FC<Props> = ({
     setMode(initialMode);
   }, [initialMode]);
 
-  const system = data.dashas[sysIdx] || data.dashas[0];
+  const dashaSystems = useMemo(() => {
+    const base = data.dashas || [];
+    const vim = base.find((d) => d.system_name.toLowerCase().includes("vimshottari")) || base[0];
+    const tribhagi = vim ? buildTribhagiSystem(vim) : null;
+    return tribhagi ? [...base, tribhagi] : base;
+  }, [data.dashas]);
+
+  const system = dashaSystems[sysIdx] || dashaSystems[0];
   const isNakshatra5Level =
     !system.system_name.includes("Chara") &&
     !system.system_name.includes("Narayana") &&
@@ -201,7 +259,7 @@ export const AryabhattDashaBooklet: React.FC<Props> = ({
         }}
       >
         <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-          {data.dashas.map((ds, i) => (
+          {dashaSystems.map((ds, i) => (
             <button
               key={ds.system_name}
               className={`btn btn-sm ${i === sysIdx ? "btn-active" : ""}`}

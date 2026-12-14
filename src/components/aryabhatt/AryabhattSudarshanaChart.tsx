@@ -2,12 +2,19 @@ import React, { useState } from "react";
 import type { ChartCalculationResponse } from "../../types/jyotish";
 import type { AppLang } from "../../utils/i18n";
 import { SudarshanaChakra } from "../charts/SudarshanaChakra";
-import { formatAryaPlanet, getPlanetColor, RASHI_LORD_COLORS } from "./aryabhattTheme";
+import {
+  formatPlanetByVisual,
+  getPlanetAbbr,
+  getPlanetColor,
+  type PlanetVisualStyle,
+  RASHI_LORD_COLORS,
+} from "./aryabhattTheme";
 
 interface Props {
   data: ChartCalculationResponse;
   lang: AppLang;
   size?: number;
+  planetVisual?: PlanetVisualStyle;
 }
 
 /**
@@ -157,7 +164,12 @@ function getSquareRingHouseGeometry(
   };
 }
 
-export const AryabhattSudarshanaChart: React.FC<Props> = ({ data, lang, size = 430 }) => {
+export const AryabhattSudarshanaChart: React.FC<Props> = ({
+  data,
+  lang,
+  size = 430,
+  planetVisual = "text",
+}) => {
   const [shape, setShape] = useState<"square" | "circle">("square");
   const [hoveredHouse, setHoveredHouse] = useState<number | null>(null);
 
@@ -170,8 +182,10 @@ export const AryabhattSudarshanaChart: React.FC<Props> = ({ data, lang, size = 4
       .filter((p) => p.rashi === r)
       .map((p) => ({
         id: p.id,
-        abbr: p.abbr,
-        label: formatAryaPlanet(p.abbr || p.id, lang) + (p.retrograde && p.abbr !== "Ra" && p.abbr !== "Ke" ? (lang === "hi" ? "(व)" : "*") : ""),
+        abbr: getPlanetAbbr(p.abbr || p.id),
+        label:
+          formatPlanetByVisual(p.abbr || p.id, lang, planetVisual) +
+          (p.retrograde && p.abbr !== "Ra" && p.abbr !== "Ke" ? (lang === "hi" ? "(व)" : "*") : ""),
         color: getPlanetColor(p.abbr || p.id),
       }));
 
@@ -280,6 +294,32 @@ export const AryabhattSudarshanaChart: React.FC<Props> = ({ data, lang, size = 4
                           const rows = Math.ceil(pls.length / cols);
                           const xOff = cols === 2 ? (col === 0 ? -15 : 15) : 0;
                           const yOff = (row - (rows - 1) / 2) * lineStep;
+                          if (planetVisual === "orb") {
+                            const r = pls.length >= 4 ? 5.2 : 6.2;
+                            return (
+                              <g key={pl.id}>
+                                <circle
+                                  cx={g.cx + xOff}
+                                  cy={pCenterY + yOff}
+                                  r={r}
+                                  fill={pl.color}
+                                  stroke="#FFFFFF"
+                                  strokeWidth="0.7"
+                                />
+                                <text
+                                  x={g.cx + xOff}
+                                  y={pCenterY + yOff + 0.4}
+                                  textAnchor="middle"
+                                  dominantBaseline="middle"
+                                  fontSize={pls.length >= 4 ? 5 : 5.8}
+                                  fontWeight="800"
+                                  fill="#FFFFFF"
+                                >
+                                  {pl.abbr}
+                                </text>
+                              </g>
+                            );
+                          }
                           return (
                             <text
                               key={pl.id}
@@ -287,7 +327,7 @@ export const AryabhattSudarshanaChart: React.FC<Props> = ({ data, lang, size = 4
                               y={pCenterY + yOff}
                               textAnchor="middle"
                               dominantBaseline="middle"
-                              fontSize={fontSize}
+                              fontSize={planetVisual === "glyph" ? fontSize + 1.5 : fontSize}
                               fontWeight="700"
                               fill={pl.color}
                             >

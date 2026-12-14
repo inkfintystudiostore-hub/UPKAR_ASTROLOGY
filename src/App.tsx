@@ -595,6 +595,7 @@ export const App: React.FC = () => {
             <AryabhattWorkspace
               data={chartData}
               birth={birth}
+              savedCharts={savedCharts}
               lang={lang}
               onUpdateBirth={(next) => setBirth(next)}
               onSwitchToUpkar={() => setUiView("upkar")}

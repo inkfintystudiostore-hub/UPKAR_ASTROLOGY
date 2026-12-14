@@ -2,7 +2,14 @@ import React, { useState } from "react";
 import type { DivisionalChart, DivisionalPlacement } from "../../types/jyotish";
 import type { AppLang } from "../../utils/i18n";
 import { getDrishtiRashis } from "../charts/drishti";
-import { formatAryaPlanet, getPlanetColor, RASHI_LORD_COLORS } from "./aryabhattTheme";
+import {
+  formatAryaPlanet,
+  formatPlanetByVisual,
+  getPlanetAbbr,
+  getPlanetColor,
+  type PlanetVisualStyle,
+  RASHI_LORD_COLORS,
+} from "./aryabhattTheme";
 
 interface Props {
   chart: DivisionalChart;
@@ -11,6 +18,7 @@ interface Props {
   sav?: number[];
   size?: number;
   variant?: "lotus" | "straight";
+  planetVisual?: PlanetVisualStyle;
   showDegrees?: boolean;
   onSelectPlanet?: (planetId: string) => void;
 }
@@ -75,8 +83,13 @@ const RASHI_POS: [number, number][] = [
   [238, 68],  // H12
 ];
 
-function formatAryaKundliLabel(p: DivisionalPlacement, lang: AppLang, showDegrees?: boolean): string {
-  let label = formatAryaPlanet(p.abbr || p.id, lang);
+function formatAryaKundliLabel(
+  p: DivisionalPlacement,
+  lang: AppLang,
+  planetVisual: PlanetVisualStyle,
+  showDegrees?: boolean
+): string {
+  let label = formatPlanetByVisual(p.abbr || p.id, lang, planetVisual);
   if (p.retrograde && p.abbr !== "Ra" && p.abbr !== "Ke") {
     label += lang === "hi" ? "(व)" : "(R)";
   }
@@ -96,6 +109,7 @@ export const AryabhattKundliChart: React.FC<Props> = ({
   sav,
   size = 320,
   variant = "lotus",
+  planetVisual = "text",
   showDegrees = false,
   onSelectPlanet,
 }) => {
@@ -210,15 +224,71 @@ export const AryabhattKundliChart: React.FC<Props> = ({
                 const yOff = (row - (rows - 1) / 2) * rowStep;
                 const isSel = selectedId === p.id;
                 const pColor = getPlanetColor(p.abbr || p.id);
+                const px = cx + xOff;
+                const py = cy + yOff;
+
+                if (planetVisual === "orb") {
+                  const r = list.length >= 4 ? 7.5 : 9;
+                  const abbr = getPlanetAbbr(p.abbr || p.id);
+                  return (
+                    <g
+                      key={p.id}
+                      style={{ cursor: "pointer" }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedId(isSel ? null : p.id);
+                        onSelectPlanet?.(p.id);
+                      }}
+                    >
+                      <title>{`${p.id} (${p.dignity}) ${p.degree_in_rashi.toFixed(2)}° — Click to toggle Drishti`}</title>
+                      <circle
+                        cx={px}
+                        cy={py}
+                        r={r}
+                        fill={pColor}
+                        stroke={isSel ? "#FFB300" : "#FFFFFF"}
+                        strokeWidth={isSel ? 2 : 1}
+                      />
+                      <circle
+                        cx={px - r * 0.28}
+                        cy={py - r * 0.28}
+                        r={r * 0.28}
+                        fill="rgba(255,255,255,0.45)"
+                      />
+                      <text
+                        x={px}
+                        y={py + 0.5}
+                        textAnchor="middle"
+                        dominantBaseline="middle"
+                        fontSize={list.length >= 4 ? 6.5 : 7.5}
+                        fontWeight="800"
+                        fill="#FFFFFF"
+                      >
+                        {abbr}
+                      </text>
+                      {p.retrograde && p.abbr !== "Ra" && p.abbr !== "Ke" && (
+                        <text
+                          x={px + r + 2}
+                          y={py - r + 2}
+                          fontSize="6.5"
+                          fontWeight="800"
+                          fill={pColor}
+                        >
+                          R
+                        </text>
+                      )}
+                    </g>
+                  );
+                }
 
                 return (
                   <text
                     key={p.id}
-                    x={cx + xOff}
-                    y={cy + yOff}
+                    x={px}
+                    y={py}
                     textAnchor="middle"
                     dominantBaseline="middle"
-                    fontSize={isSel ? fontSize + 1 : fontSize}
+                    fontSize={planetVisual === "glyph" ? (isSel ? fontSize + 2.5 : fontSize + 1.5) : isSel ? fontSize + 1 : fontSize}
                     fontWeight={p.abbr === "Sa" ? "800" : "700"}
                     textDecoration={isSel ? "underline" : undefined}
                     style={{ cursor: "pointer" }}
@@ -230,7 +300,7 @@ export const AryabhattKundliChart: React.FC<Props> = ({
                     }}
                   >
                     <title>{`${p.id} (${p.dignity}) ${p.degree_in_rashi.toFixed(2)}° — Click to toggle Drishti`}</title>
-                    {formatAryaKundliLabel(p, lang, showDegrees)}
+                    {formatAryaKundliLabel(p, lang, planetVisual, showDegrees)}
                   </text>
                 );
               })}

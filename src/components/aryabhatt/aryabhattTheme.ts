@@ -1,6 +1,21 @@
 import type { DashaPeriod, DivisionalChart } from "../../types/jyotish";
 import type { AppLang } from "../../utils/i18n";
 
+export type PlanetVisualStyle = "text" | "abbr" | "glyph" | "orb";
+
+export const ARYA_PLANET_GLYPHS: Record<string, string> = {
+  As: "AC",
+  Su: "☉",
+  Mo: "☽",
+  Ma: "♂",
+  Me: "☿",
+  Ju: "♃",
+  Ve: "♀",
+  Sa: "♄",
+  Ra: "☊",
+  Ke: "☋",
+};
+
 export const ARYA_PLANET_COLORS: Record<string, string> = {
   As: "#D84315",
   Lagna: "#D84315",
@@ -144,6 +159,26 @@ export function formatAryaPlanet(idOrName: string, lang: AppLang): string {
     return RASHI_SHORT_NAMES[lang][RASHI_TO_INDEX[lower]];
   }
   return idOrName;
+}
+
+export function getPlanetAbbr(idOrName: string): string {
+  return normalizePlanetKey(idOrName);
+}
+
+export function getPlanetGlyph(idOrName: string): string {
+  const key = normalizePlanetKey(idOrName);
+  return ARYA_PLANET_GLYPHS[key] || key;
+}
+
+export function formatPlanetByVisual(
+  idOrName: string,
+  lang: AppLang,
+  visual: PlanetVisualStyle
+): string {
+  if (visual === "abbr") return getPlanetAbbr(idOrName);
+  if (visual === "glyph") return getPlanetGlyph(idOrName);
+  if (visual === "orb") return getPlanetAbbr(idOrName);
+  return formatAryaPlanet(idOrName, lang);
 }
 
 export function formatAryaRashi(rashiIdx: number, lang: AppLang): string {
