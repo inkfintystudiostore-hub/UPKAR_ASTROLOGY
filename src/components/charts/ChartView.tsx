@@ -3,6 +3,7 @@ import type { ChartStyle, DivisionalChart } from "../../types/jyotish";
 import { NorthIndianChart } from "./NorthIndianChart";
 import { SouthIndianChart } from "./SouthIndianChart";
 import { EastIndianChart } from "./EastIndianChart";
+import { WesternWheelChart } from "./WesternWheelChart";
 
 interface Props {
   chart: DivisionalChart;
@@ -56,6 +57,16 @@ export const ChartView: React.FC<Props> = ({
         )}
         {style === "east" && (
           <EastIndianChart
+            chart={chart}
+            sav={sav}
+            size={size}
+            selectedHouse={selectedHouse}
+            onSelectHouse={onSelectHouse}
+            onSelectPlanet={onSelectPlanet}
+          />
+        )}
+        {style === "western" && (
+          <WesternWheelChart
             chart={chart}
             sav={sav}
             size={size}

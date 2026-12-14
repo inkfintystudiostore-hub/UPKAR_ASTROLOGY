@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { importJhdFile } from "../services/api";
-import type { AyanamshaType, BirthData } from "../types/jyotish";
+import type { AyanamshaType, BirthData, NodeDignityMode, SunriseMode } from "../types/jyotish";
 import { normalizeBirthData } from "../utils/birthSync";
 import { DateTimeFields } from "./DateTimeFields";
 import { LocationPicker } from "./LocationPicker";
@@ -23,6 +23,14 @@ export const BirthDataModal: React.FC<Props> = ({
   onImportLibrary,
 }) => {
   const [form, setForm] = useState<BirthData>(initial);
+  const [showAdvanced, setShowAdvanced] = useState<boolean>(
+    Boolean(
+      (initial.sunrise_mode && initial.sunrise_mode !== "CenterRefraction") ||
+      initial.dasha_year_days === 360 ||
+      initial.sav_include_lagna ||
+      initial.node_dignity_mode === "Classical"
+    )
+  );
   const [jhdError, setJhdError] = useState<string | null>(null);
 
   const handleExportLibraryJson = () => {
@@ -166,6 +174,7 @@ export const BirthDataModal: React.FC<Props> = ({
                 <option value="FaganBradley">Fagan / Bradley</option>
                 <option value="Aryabhata">Aryabhata (Aryabhatiya)</option>
                 <option value="SuryaSiddhanta">Surya Siddhanta</option>
+                <option value="Sayan">Sayan / Tropical (Western 0°)</option>
               </select>
             </div>
           </div>
@@ -214,6 +223,78 @@ export const BirthDataModal: React.FC<Props> = ({
               <option value="Mean">Mean Nodes (Parashara / JHora default)</option>
               <option value="True">True (Osculating) Nodes</option>
             </select>
+          </div>
+
+          <div style={{ marginTop: 10 }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setShowAdvanced((v) => !v)}
+              style={{ width: "100%", justifyContent: "space-between", display: "flex" }}
+            >
+              <span>Advanced Calculation Options (Panchang &amp; Classical Toggles)</span>
+              <span>{showAdvanced ? "▲" : "▼"}</span>
+            </button>
+
+            {showAdvanced && (
+              <div
+                style={{
+                  marginTop: 8,
+                  padding: 10,
+                  borderRadius: 6,
+                  border: "1px solid var(--border)",
+                  background: "var(--bg-surface-2)",
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+                  gap: 10,
+                }}
+              >
+                <div className="form-field" style={{ marginBottom: 0 }}>
+                  <label>Sunrise / Sunset Limb</label>
+                  <select
+                    value={form.sunrise_mode ?? "CenterRefraction"}
+                    onChange={(e) => setForm({ ...form, sunrise_mode: e.target.value as SunriseMode })}
+                  >
+                    <option value="CenterRefraction">Disc Centre + Refraction (Default)</option>
+                    <option value="UpperLimbRefraction">Upper Limb + Refraction (Civil)</option>
+                    <option value="CenterNoRefraction">Disc Centre, No Refraction (Traditional)</option>
+                  </select>
+                </div>
+
+                <div className="form-field" style={{ marginBottom: 0 }}>
+                  <label>Dasha Year Length</label>
+                  <select
+                    value={String(form.dasha_year_days ?? 365.2425)}
+                    onChange={(e) => setForm({ ...form, dasha_year_days: Number(e.target.value) })}
+                  >
+                    <option value="365.2425">365.2425 Days (Solar / JHora)</option>
+                    <option value="360">360 Days (Savana / Classical)</option>
+                  </select>
+                </div>
+
+                <div className="form-field" style={{ marginBottom: 0 }}>
+                  <label>Sarvashtakavarga (SAV) Total</label>
+                  <select
+                    value={form.sav_include_lagna ? "386" : "337"}
+                    onChange={(e) => setForm({ ...form, sav_include_lagna: e.target.value === "386" })}
+                  >
+                    <option value="337">7 Planets Only (337 Bindus)</option>
+                    <option value="386">Include Lagna BAV (386 Bindus)</option>
+                  </select>
+                </div>
+
+                <div className="form-field" style={{ marginBottom: 0 }}>
+                  <label>Rahu / Ketu Dignity</label>
+                  <select
+                    value={form.node_dignity_mode ?? "Neutral"}
+                    onChange={(e) => setForm({ ...form, node_dignity_mode: e.target.value as NodeDignityMode })}
+                  >
+                    <option value="Neutral">Neutral (Modern Standard)</option>
+                    <option value="Classical">Classical Exaltation / Friendship</option>
+                  </select>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

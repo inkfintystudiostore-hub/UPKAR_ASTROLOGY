@@ -226,6 +226,9 @@ export const OpeningIntake: React.FC<Props> = ({
                     <option value="Raman">B.V. Raman</option>
                     <option value="Yukteswar">Sri Yukteswar</option>
                     <option value="FaganBradley">Fagan / Bradley</option>
+                    <option value="Aryabhata">Aryabhata (Aryabhatiya)</option>
+                    <option value="SuryaSiddhanta">Surya Siddhanta</option>
+                    <option value="Sayan">Sayan / Tropical (Western 0°)</option>
                   </select>
                 </div>
 

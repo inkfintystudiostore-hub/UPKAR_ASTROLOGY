@@ -9,6 +9,10 @@ use crate::models::{
     DivisionalPlacement, PanchangaInfo, PlanetPosition, SpecialLagna,
 };
 
+pub fn is_sayan(name: &str) -> bool {
+    matches!(name, "Sayan" | "Sayana" | "Tropical")
+}
+
 pub fn ayanamsha_to_sidmode(name: &str) -> SiderealMode {
     match name {
         "TrueChitra" | "TrueCitra" => SiderealMode::TrueCitra,
@@ -74,11 +78,29 @@ pub fn compute_sunrise_sunset(
     lon: f64,
     alt: f64,
 ) -> (f64, f64) {
+    compute_sunrise_sunset_mode(eph, jd_ut, tz_offset, lat, lon, alt, "CenterRefraction")
+}
+
+pub fn compute_sunrise_sunset_mode(
+    eph: &Ephemeris,
+    jd_ut: f64,
+    tz_offset: f64,
+    lat: f64,
+    lon: f64,
+    alt: f64,
+    sunrise_mode: &str,
+) -> (f64, f64) {
     // Find local midnight in UT
     let local_jd = jd_ut + tz_offset / 24.0;
     let (y, m, d, _) = swisseph::date::revjul(local_jd, CalendarType::Gregorian);
     let local_midnight_ut =
         swisseph::date::julday(y, m, d, 0.0, CalendarType::Gregorian) - tz_offset / 24.0;
+
+    let extra_flags = match sunrise_mode {
+        "CenterNoRefraction" => RiseSetFlags::DISC_CENTER | RiseSetFlags::NO_REFRACTION,
+        "UpperLimbRefraction" => RiseSetFlags::empty(),
+        _ => RiseSetFlags::DISC_CENTER,
+    };
 
     let geopos = [lon, lat, alt];
     let rise = eph
@@ -87,7 +109,7 @@ pub fn compute_sunrise_sunset(
             Body::Sun,
             None,
             CalcFlags::empty(),
-            RiseSetFlags::RISE | RiseSetFlags::DISC_CENTER,
+            RiseSetFlags::RISE | extra_flags,
             geopos,
             1013.25,
             15.0,
@@ -101,7 +123,7 @@ pub fn compute_sunrise_sunset(
             Body::Sun,
             None,
             CalcFlags::empty(),
-            RiseSetFlags::SET | RiseSetFlags::DISC_CENTER,
+            RiseSetFlags::SET | extra_flags,
             geopos,
             1013.25,
             15.0,
@@ -112,6 +134,31 @@ pub fn compute_sunrise_sunset(
     (rise, set)
 }
 
+/// Apply optional classical dignity rules for Rahu & Ketu when `mode == "Classical"`.
+pub fn apply_node_dignity(planets: &mut [PlanetPosition], mode: &str) {
+    if mode != "Classical" || planets.len() < 9 {
+        return;
+    }
+    planets[7].dignity = match planets[7].rashi {
+        1 | 2 => "Exalted",
+        7 | 8 => "Debilitated",
+        10 => "Own Sign",
+        5 | 6 | 9 => "Friend",
+        3 | 4 => "Enemy",
+        _ => "Neutral",
+    }
+    .to_string();
+    planets[8].dignity = match planets[8].rashi {
+        7 | 8 => "Exalted",
+        1 | 2 => "Debilitated",
+        11 => "Own Sign",
+        5 | 6 | 9 => "Friend",
+        3 | 4 => "Enemy",
+        _ => "Neutral",
+    }
+    .to_string();
+}
+
 pub fn compute_positions(
     eph: &Ephemeris,
     jd_ut: f64,
@@ -119,13 +166,38 @@ pub fn compute_positions(
     lon: f64,
     node_type: &str,
 ) -> Result<(PlanetPosition, Vec<PlanetPosition>, f64), String> {
-    let ayanamsa = eph
-        .get_ayanamsa_ut(jd_ut, CalcFlags::empty())
-        .map_err(|e| format!("Ayanamsha error: {e:?}"))?;
+    compute_positions_mode(eph, jd_ut, lat, lon, node_type, false)
+}
 
-    // Sidereal Ascendant (Whole Sign / Equal)
+pub fn compute_positions_mode(
+    eph: &Ephemeris,
+    jd_ut: f64,
+    lat: f64,
+    lon: f64,
+    node_type: &str,
+    sayan: bool,
+) -> Result<(PlanetPosition, Vec<PlanetPosition>, f64), String> {
+    let ayanamsa = if sayan {
+        0.0
+    } else {
+        eph.get_ayanamsa_ut(jd_ut, CalcFlags::empty())
+            .map_err(|e| format!("Ayanamsha error: {e:?}"))?
+    };
+
+    let house_flags = if sayan {
+        CalcFlags::empty()
+    } else {
+        CalcFlags::SIDEREAL
+    };
+    let calc_flags = if sayan {
+        CalcFlags::SPEED
+    } else {
+        CalcFlags::SPEED | CalcFlags::SIDEREAL
+    };
+
+    // Ascendant (Whole Sign / Equal)
     let houses = eph
-        .houses_ex2(jd_ut, CalcFlags::SIDEREAL, lat, lon, HouseSystem::WholeSign)
+        .houses_ex2(jd_ut, house_flags, lat, lon, HouseSystem::WholeSign)
         .map_err(|e| format!("Houses error: {e:?}"))?;
     let asc_sid = normalize_deg(houses.ascmc.ascendant);
     let asc_trop = normalize_deg(asc_sid + ayanamsa);
@@ -178,11 +250,14 @@ pub fn compute_positions(
     let mut raw: Vec<(f64, f64, f64, f64)> = Vec::with_capacity(9);
     for &b in &bodies {
         let sid = eph
-            .calc_ut(jd_ut, b, CalcFlags::SPEED | CalcFlags::SIDEREAL)
+            .calc_ut(jd_ut, b, calc_flags)
             .map_err(|e| format!("Calc error for {b:?}: {e:?}"))?;
-        let trop = eph
-            .calc_ut(jd_ut, b, CalcFlags::SPEED)
-            .map_err(|e| format!("Trop calc error for {b:?}: {e:?}"))?;
+        let trop = if sayan {
+            sid
+        } else {
+            eph.calc_ut(jd_ut, b, CalcFlags::SPEED)
+                .map_err(|e| format!("Trop calc error for {b:?}: {e:?}"))?
+        };
         raw.push((
             normalize_deg(sid.data[0]),
             normalize_deg(trop.data[0]),
@@ -464,9 +539,20 @@ pub fn compute_panchanga(
     };
     let hora_idx = (day_start_chaldean + hora_offset) % 7;
 
-    // Masa (solar sign of Sun approximation for lunar month)
+    // Amanta Masa: named after the solar sign the Sun enters during the current synodic month
+    // (i.e. (rashi of Sun at preceding Amavasya + 1) % 12).
+    // One synodic month ≈ 29.530588853 days; sidereal solar motion per synodic month ≈ 29.105614°.
     let sun_rashi = (sun_lon / 30.0).floor() as usize % 12;
-    let masa = MASA_NAMES[sun_rashi].to_string();
+    let prev_amavasya_sun = normalize_deg(sun_lon - (diff / 360.0) * 29.105614);
+    let next_amavasya_sun = normalize_deg(sun_lon + ((360.0 - diff) / 360.0) * 29.105614);
+    let prev_rashi = (prev_amavasya_sun / 30.0).floor() as usize % 12;
+    let next_rashi = (next_amavasya_sun / 30.0).floor() as usize % 12;
+    let masa_idx = (prev_rashi + 1) % 12;
+    let masa = if prev_rashi == next_rashi {
+        format!("Adhika {}", MASA_NAMES[masa_idx])
+    } else {
+        MASA_NAMES[masa_idx].to_string()
+    };
 
     // 60-year Samvatsara cycle (1987-88 = Prabhava = 0).
     // Vedic New Year starts in Chaitra (when Sun is in Pisces/Aries around March-April),
@@ -508,8 +594,8 @@ pub fn compute_panchanga(
     }
 }
 
-/// Compute Sripati (Porphyry) Nirayana Bhava Chalit:
-/// Bhava Madhyas = Porphyry cusps, Bhava Sandhis = angular midpoints between adjacent madhyas.
+/// Compute Sripati (Porphyry) Nirayana Bhava Chalit (or Placidus Tropical in Sayan mode):
+/// Bhava Madhyas = Porphyry/Placidus cusps, Bhava Sandhis = angular midpoints between adjacent madhyas.
 pub fn compute_bhava_chalit(
     eph: &Ephemeris,
     jd_ut: f64,
@@ -518,9 +604,32 @@ pub fn compute_bhava_chalit(
     lagna: &PlanetPosition,
     planets: &[PlanetPosition],
 ) -> BhavaChalitResult {
+    compute_bhava_chalit_mode(eph, jd_ut, lat, lon, lagna, planets, false)
+}
+
+pub fn compute_bhava_chalit_mode(
+    eph: &Ephemeris,
+    jd_ut: f64,
+    lat: f64,
+    lon: f64,
+    lagna: &PlanetPosition,
+    planets: &[PlanetPosition],
+    sayan: bool,
+) -> BhavaChalitResult {
+    let flags = if sayan {
+        CalcFlags::empty()
+    } else {
+        CalcFlags::SIDEREAL
+    };
+    let primary_sys = if sayan && lat.abs() <= 66.0 {
+        HouseSystem::Placidus
+    } else {
+        HouseSystem::Porphyry
+    };
     let houses = eph
-        .houses_ex2(jd_ut, CalcFlags::SIDEREAL, lat, lon, HouseSystem::Porphyry)
-        .or_else(|_| eph.houses_ex2(jd_ut, CalcFlags::SIDEREAL, lat, lon, HouseSystem::Equal));
+        .houses_ex2(jd_ut, flags, lat, lon, primary_sys)
+        .or_else(|_| eph.houses_ex2(jd_ut, flags, lat, lon, HouseSystem::Porphyry))
+        .or_else(|_| eph.houses_ex2(jd_ut, flags, lat, lon, HouseSystem::Equal));
 
     let mut madhyas = [0.0f64; 12];
     if let Ok(h) = houses {
@@ -619,5 +728,41 @@ pub fn compute_bhava_chalit(
         cusps,
         placements,
         chart,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_amanta_masa_calculation() {
+        // Tony Blair: 1955-05-06 14:00 UTC (Sun Mesha ~22.03°, Moon Tula ~18.26°, Shukla Purnima) -> Vaishakha
+        let jd_blair = swisseph::date::julday(1955, 5, 6, 14.0, CalendarType::Gregorian);
+        let p_blair = compute_panchanga(
+            jd_blair,
+            0.0,
+            jd_blair - 0.4,
+            jd_blair + 0.2,
+            22.032,
+            198.262,
+            23.2377,
+            1955,
+        );
+        assert_eq!(p_blair.masa, "Vaishakha");
+
+        // Amitabh Bachchan: 1942-10-11 (Sun Kanya ~24°, Moon Tula ~10°, Shukla Paksha) -> Ashwin
+        let jd_bachchan = swisseph::date::julday(1942, 10, 11, 10.5, CalendarType::Gregorian);
+        let p_bachchan = compute_panchanga(
+            jd_bachchan,
+            5.5,
+            jd_bachchan - 0.2,
+            jd_bachchan + 0.3,
+            174.0,
+            190.0,
+            23.06,
+            1942,
+        );
+        assert_eq!(p_bachchan.masa, "Ashwin");
     }
 }

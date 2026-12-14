@@ -81,7 +81,9 @@ export const BasicsTab: React.FC<Props> = ({ data, chartStyle, readerMode }) => 
                 onChange={(e) => setSecondVarga(e.target.value)}
                 style={{ padding: "2px 6px", fontSize: 11 }}
               >
-                <option value="CHALIT">Bhava Chalit (Sripati)</option>
+                <option value="CHALIT">
+                  {data.birth_data.ayanamsha === "Sayan" ? "House Cusps (Placidus)" : "Bhava Chalit (Sripati)"}
+                </option>
                 <option value="SUDARSHANA">Sudarshana Chakra (3-Ring)</option>
                 {data.vargas.map((v) => (
                   <option key={v.code} value={v.code}>
@@ -106,7 +108,9 @@ export const BasicsTab: React.FC<Props> = ({ data, chartStyle, readerMode }) => 
                 onChange={(e) => setSecondVarga(e.target.value)}
                 style={{ padding: "2px 6px", fontSize: 11 }}
               >
-                <option value="CHALIT">Bhava Chalit (Sripati)</option>
+                <option value="CHALIT">
+                  {data.birth_data.ayanamsha === "Sayan" ? "House Cusps (Placidus)" : "Bhava Chalit (Sripati)"}
+                </option>
                 <option value="SUDARSHANA">Sudarshana Chakra (3-Ring)</option>
                 {data.vargas.map((v) => (
                   <option key={v.code} value={v.code}>
@@ -340,6 +344,120 @@ export const BasicsTab: React.FC<Props> = ({ data, chartStyle, readerMode }) => 
           </table>
         </div>
       </div>
+
+      {/* Classical Chakras: Avakahada, Ghatak & 9-Tara */}
+      {data.classical_chakras && (
+        <div className="grid-2" style={{ marginTop: 14 }}>
+          <div className="card">
+            <div className="card-header">
+              <span>Avakahada &amp; Ghatak Chakra</span>
+              <span className="badge badge-accent">Namakshar: {data.classical_chakras.avakahada.namakshar}</span>
+            </div>
+            <div className="card-body" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <div className="kv-grid">
+                <div className="kv-row">
+                  <span className="kv-label">Lagna / Rashi Lord</span>
+                  <span className="kv-val">
+                    {data.classical_chakras.avakahada.lagna_lord} · {data.classical_chakras.avakahada.rashi_lord}
+                  </span>
+                </div>
+                <div className="kv-row">
+                  <span className="kv-label">Nakshatra / Lord</span>
+                  <span className="kv-val">
+                    {data.classical_chakras.avakahada.nakshatra_pada} ({data.classical_chakras.avakahada.nakshatra_lord})
+                  </span>
+                </div>
+                <div className="kv-row">
+                  <span className="kv-label">Gana / Yoni / Nadi</span>
+                  <span className="kv-val">
+                    {data.classical_chakras.avakahada.gana} · {data.classical_chakras.avakahada.yoni} · {data.classical_chakras.avakahada.nadi}
+                  </span>
+                </div>
+                <div className="kv-row">
+                  <span className="kv-label">Varna / Vashya / Tatva</span>
+                  <span className="kv-val">
+                    {data.classical_chakras.avakahada.varna} · {data.classical_chakras.avakahada.vashya} · {data.classical_chakras.avakahada.tatva}
+                  </span>
+                </div>
+                <div className="kv-row">
+                  <span className="kv-label">Paya (Rashi / Nakshatra)</span>
+                  <span className="kv-val">
+                    {data.classical_chakras.avakahada.paya_rashi} / {data.classical_chakras.avakahada.paya_nakshatra}
+                  </span>
+                </div>
+                <div className="kv-row">
+                  <span className="kv-label">Bhayat / Bhabhog</span>
+                  <span className="kv-val mono">
+                    {data.classical_chakras.avakahada.bhayat} / {data.classical_chakras.avakahada.bhabhog}
+                  </span>
+                </div>
+              </div>
+
+              <div className="kv-grid">
+                <div className="kv-row">
+                  <span className="kv-label">Ghatak Masa / Tithi</span>
+                  <span className="kv-val">
+                    {data.classical_chakras.ghatak.masa} · {data.classical_chakras.ghatak.tithi}
+                  </span>
+                </div>
+                <div className="kv-row">
+                  <span className="kv-label">Ghatak Vara / Nakshatra</span>
+                  <span className="kv-val">
+                    {data.classical_chakras.ghatak.vara} · {data.classical_chakras.ghatak.nakshatra}
+                  </span>
+                </div>
+                <div className="kv-row">
+                  <span className="kv-label">Ghatak Yoga / Karana</span>
+                  <span className="kv-val">
+                    {data.classical_chakras.ghatak.yoga} · {data.classical_chakras.ghatak.karana}
+                  </span>
+                </div>
+                <div className="kv-row">
+                  <span className="kv-label">Ghatak Prahara / Lagna</span>
+                  <span className="kv-val">
+                    Prahara {data.classical_chakras.ghatak.prahara} · {data.classical_chakras.ghatak.lagna}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <span>9-Tara Chakra (from Janma Nakshatra)</span>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 400 }}>
+                Transit &amp; Muhurta favorability
+              </span>
+            </div>
+            <div style={{ overflowX: "auto" }}>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Tara</th>
+                    <th>Status</th>
+                    <th>Nakshatras (3 Cycles)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.classical_chakras.tara.map((tr) => (
+                    <tr key={tr.tara_number}>
+                      <td style={{ fontWeight: 700 }}>
+                        {tr.tara_number}. {tr.tara_name}
+                      </td>
+                      <td>
+                        <span className={`badge ${tr.favorable ? "badge-exalted" : "badge-warn"}`}>
+                          {tr.favorable ? "Favorable" : "Caution"}
+                        </span>
+                      </td>
+                      <td style={{ fontSize: 11.5 }}>{tr.nakshatras.join(" · ")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

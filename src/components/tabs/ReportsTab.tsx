@@ -3,7 +3,7 @@ import { Gem, Grid, MessageCircle, ShieldCheck, Sparkles, User } from "lucide-re
 import type { ChartCalculationResponse } from "../../types/jyotish";
 import { buildLifeReports, computeRemedies, scanDoshas } from "../../utils/lifeInsights";
 import { computeNumerology } from "../../utils/numerology";
-import { build12HousePhaladesh } from "../../utils/phaladesh";
+import { build12HousePhaladesh, buildClassicalRemediesAndGuardrails } from "../../utils/phaladesh";
 import type { AppLang } from "../../utils/i18n";
 import { buildConsultationWhatsAppUrl } from "../../utils/whatsapp";
 import { CharacterTab } from "./CharacterTab";
@@ -34,6 +34,7 @@ export const ReportsTab: React.FC<Props> = ({ data, lang = "en" }) => {
   const remedies = useMemo(() => computeRemedies(data), [data]);
   const numerology = useMemo(() => computeNumerology(data.birth_data, lang), [data.birth_data, lang]);
   const phaladesh = useMemo(() => build12HousePhaladesh(data, lang), [data, lang]);
+  const classicalSynthesis = useMemo(() => buildClassicalRemediesAndGuardrails(data, lang), [data, lang]);
 
   const activeDoshaCount = doshas.filter((d) => d.status === "Active").length;
 
@@ -141,31 +142,51 @@ export const ReportsTab: React.FC<Props> = ({ data, lang = "en" }) => {
 
       {/* 1B. 12-HOUSE PHALADESH (EN / BN / HI) */}
       {sub === "phaladesh" && (
-        <div className="card">
-          <div className="card-header">
-            <span>12-House Classical Phaladesh — {data.birth_data.name}</span>
-            <span className="badge badge-accent">{lang === "bn" ? "বাংলা" : lang === "hi" ? "हिन्दी" : "English"}</span>
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div className="card" style={{ borderLeft: "4px solid var(--accent)" }}>
+            <div className="card-header">
+              <span>Nakshatra-Pada, Dasha × Shadbala &amp; Manglik Synthesis</span>
+              <span className={`badge ${classicalSynthesis.manglik.present && !classicalSynthesis.manglik.cancelled ? "badge-warn" : "badge-exalted"}`}>
+                {classicalSynthesis.manglik.present
+                  ? classicalSynthesis.manglik.cancelled
+                    ? "Manglik Cancelled"
+                    : "Active Manglik"
+                  : "Manglik Clear"}
+              </span>
+            </div>
+            <div className="card-body" style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5 }}>
+              <div><strong>Core Natal Signature:</strong> {classicalSynthesis.nakshatraPadaReading}</div>
+              <div><strong>Active Dasha Synthesis:</strong> {classicalSynthesis.activeDashaSynthesis}</div>
+              <div><strong>Manglik Parihara Check:</strong> {classicalSynthesis.manglik.verdict}</div>
+            </div>
           </div>
-          <div className="card-body" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 12 }}>
-            {phaladesh.map((hp) => (
-              <div
-                key={hp.house}
-                style={{
-                  padding: "10px 12px",
-                  borderRadius: 8,
-                  background: "var(--bg-surface-2)",
-                  border: "1px solid var(--border)",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                  <strong style={{ fontSize: 12.5 }}>H{hp.house}: {hp.title}</strong>
-                  <span className={`badge ${hp.sav >= 30 ? "badge-exalted" : hp.sav <= 24 ? "badge-warn" : "badge-neutral"}`}>
-                    SAV {hp.sav}{hp.bhavaRank ? ` · #${hp.bhavaRank}` : ""}
-                  </span>
+
+          <div className="card">
+            <div className="card-header">
+              <span>12-House Classical Phaladesh — {data.birth_data.name}</span>
+              <span className="badge badge-accent">{lang === "bn" ? "বাংলা" : lang === "hi" ? "हिन्दी" : "English"}</span>
+            </div>
+            <div className="card-body" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 12 }}>
+              {phaladesh.map((hp) => (
+                <div
+                  key={hp.house}
+                  style={{
+                    padding: "10px 12px",
+                    borderRadius: 8,
+                    background: "var(--bg-surface-2)",
+                    border: "1px solid var(--border)",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                    <strong style={{ fontSize: 12.5 }}>H{hp.house}: {hp.title}</strong>
+                    <span className={`badge ${hp.sav >= 30 ? "badge-exalted" : hp.sav <= 24 ? "badge-warn" : "badge-neutral"}`}>
+                      SAV {hp.sav}{hp.bhavaRank ? ` · #${hp.bhavaRank}` : ""}
+                    </span>
+                  </div>
+                  <p style={{ fontSize: 12, color: "var(--text-secondary)", margin: 0, lineHeight: 1.55 }}>{hp.text}</p>
                 </div>
-                <p style={{ fontSize: 12, color: "var(--text-secondary)", margin: 0, lineHeight: 1.55 }}>{hp.text}</p>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
       )}
@@ -403,12 +424,37 @@ export const ReportsTab: React.FC<Props> = ({ data, lang = "en" }) => {
                     background: "var(--danger-soft)",
                     border: "1px solid var(--danger)",
                     fontSize: 12,
+                    marginBottom: 10,
                   }}
                 >
                   <strong style={{ color: "var(--danger)" }}>Stones to Avoid (Dusthana Lords):</strong>{" "}
                   {remedies.avoid_gems.join(" · ")}. Always test Saturn/Rahu/Ketu stones for 3 days before permanent wear.
                 </div>
               )}
+
+              <div
+                style={{
+                  padding: "9px 12px",
+                  borderRadius: 6,
+                  background: "var(--bg-surface-2)",
+                  border: "1px solid var(--border)",
+                  fontSize: 12,
+                }}
+              >
+                <div style={{ fontWeight: 700, marginBottom: 4 }}>
+                  Functional Benefic Ratna Guardrail ({data.lagna.rashi_name.split(" ")[0]} Lagna)
+                </div>
+                <div style={{ color: "var(--text-secondary)", marginBottom: 4 }}>
+                  <strong>Safe Functional Benefics:</strong>{" "}
+                  {classicalSynthesis.recommendedGems.map((g) => `${g.gem} (${g.planet} · ${g.role})`).join(" · ") || "None"}
+                </div>
+                {classicalSynthesis.avoidedGems.length > 0 && (
+                  <div style={{ color: "var(--text-muted)" }}>
+                    <strong>Maraka / Dusthana (Do Not Strengthen via Gem):</strong>{" "}
+                    {classicalSynthesis.avoidedGems.map((g) => `${g.gem} (${g.planet} · ${g.role})`).join(" · ")}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 

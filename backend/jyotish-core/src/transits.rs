@@ -32,15 +32,17 @@ fn gochara_rules(p_idx: usize) -> &'static [(usize, usize)] {
 
 pub fn compute_transit_and_muhurta(req: &TransitRequest) -> Result<TransitAndMuhurtaResponse, String> {
     let eph = make_ephemeris(&req.birth_data.ayanamsha)?;
+    let sayan = is_sayan(&req.birth_data.ayanamsha);
 
     // Natal chart
     let natal_jd = birth_to_jd_ut(&req.birth_data);
-    let (natal_lagna, natal_planets, _) = compute_positions(
+    let (natal_lagna, natal_planets, _) = compute_positions_mode(
         &eph,
         natal_jd,
         req.birth_data.latitude,
         req.birth_data.longitude,
         &req.birth_data.node_type,
+        sayan,
     )?;
     let av = compute_ashtakavarga(&natal_lagna, &natal_planets);
     let natal_moon = &natal_planets[1];
@@ -49,7 +51,7 @@ pub fn compute_transit_and_muhurta(req: &TransitRequest) -> Result<TransitAndMuh
     let ut_hrs = req.hour as f64 + req.minute as f64 / 60.0 - req.tz_offset;
     let t_jd = swisseph::date::julday(req.year, req.month as i32, req.day as i32, ut_hrs, CalendarType::Gregorian);
     let (t_lagna, t_planets, ayanamsa) =
-        compute_positions(&eph, t_jd, req.latitude, req.longitude, &req.birth_data.node_type)?;
+        compute_positions_mode(&eph, t_jd, req.latitude, req.longitude, &req.birth_data.node_type, sayan)?;
     let (sr_jd, ss_jd) = compute_sunrise_sunset(&eph, t_jd, req.tz_offset, req.latitude, req.longitude, 0.0);
     let panchanga = compute_panchanga(
         t_jd,

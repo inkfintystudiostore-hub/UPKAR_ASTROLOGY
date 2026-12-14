@@ -1886,6 +1886,7 @@ mod tests {
                 ayanamsha: "Lahiri".into(),
                 node_type: "Mean".into(),
                 horary_seed: None,
+                ..Default::default()
             },
             target_year: 2026,
             target_month: 6,

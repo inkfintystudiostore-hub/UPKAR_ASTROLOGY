@@ -10,6 +10,7 @@ const VALID_AYANAMSHAS: AyanamshaType[] = [
   "PushyaPaksha",
   "Aryabhata",
   "SuryaSiddhanta",
+  "Sayan",
 ];
 
 export function daysInMonth(year: number, month: number): number {
@@ -55,6 +56,13 @@ export function normalizeBirthData(b: BirthData): BirthData {
     ayanamsha,
     node_type,
     ...(b.horary_seed ? { horary_seed: b.horary_seed } : {}),
+    sunrise_mode:
+      b.sunrise_mode === "UpperLimbRefraction" || b.sunrise_mode === "CenterNoRefraction"
+        ? b.sunrise_mode
+        : "CenterRefraction",
+    dasha_year_days: b.dasha_year_days === 360 ? 360 : 365.2425,
+    sav_include_lagna: Boolean(b.sav_include_lagna),
+    node_dignity_mode: b.node_dignity_mode === "Classical" ? "Classical" : "Neutral",
   };
 }
 

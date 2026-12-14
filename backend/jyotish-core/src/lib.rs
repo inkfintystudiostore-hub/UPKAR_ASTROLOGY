@@ -24,10 +24,18 @@ use models::{
 
 pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, String> {
     let eph = ephemeris::make_ephemeris(&birth.ayanamsha)?;
+    let sayan = ephemeris::is_sayan(&birth.ayanamsha);
     let jd_ut = ephemeris::birth_to_jd_ut(birth);
 
-    let (mut lagna, mut planets, ayanamsa) =
-        ephemeris::compute_positions(&eph, jd_ut, birth.latitude, birth.longitude, &birth.node_type)?;
+    let (mut lagna, mut planets, ayanamsa) = ephemeris::compute_positions_mode(
+        &eph,
+        jd_ut,
+        birth.latitude,
+        birth.longitude,
+        &birth.node_type,
+        sayan,
+    )?;
+    ephemeris::apply_node_dignity(&mut planets, &birth.node_dignity_mode);
 
     // If KP Horary Seed (1..=249) is specified, anchor Lagna & house numbers to the exact Seed longitude
     if let Some(seed_lon) = birth.horary_seed.and_then(kp::kp_horary_seed_longitude) {
@@ -50,13 +58,14 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
             p.house = ((p.rashi + 12 - r) % 12) + 1;
         }
     }
-    let (sunrise_jd, sunset_jd) = ephemeris::compute_sunrise_sunset(
+    let (sunrise_jd, sunset_jd) = ephemeris::compute_sunrise_sunset_mode(
         &eph,
         jd_ut,
         birth.tz_offset,
         birth.latitude,
         birth.longitude,
         birth.altitude,
+        &birth.sunrise_mode,
     );
 
     let special_lagnas = ephemeris::compute_special_lagnas(
@@ -85,7 +94,11 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
     let mc_sid = eph
         .houses_ex2(
             jd_ut,
-            swisseph::CalcFlags::SIDEREAL,
+            if sayan {
+                swisseph::CalcFlags::empty()
+            } else {
+                swisseph::CalcFlags::SIDEREAL
+            },
             birth.latitude,
             birth.longitude,
             swisseph::HouseSystem::WholeSign,
@@ -100,7 +113,11 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
         sunset_jd,
         mc_sid,
     );
-    let ashtakavarga = strengths::compute_ashtakavarga(&lagna, &planets);
+    let ashtakavarga = strengths::compute_ashtakavarga_with_options(
+        &lagna,
+        &planets,
+        birth.sav_include_lagna,
+    );
     let yogas = yogas::detect_yogas(&lagna, &planets);
     let kp = kp::compute_kp_with_seed(
         &eph,
@@ -140,19 +157,21 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
         &shadbala,
         &jaimini,
     );
-    let bhava_chalit = ephemeris::compute_bhava_chalit(
+    let bhava_chalit = ephemeris::compute_bhava_chalit_mode(
         &eph,
         jd_ut,
         birth.latitude,
         birth.longitude,
         &lagna,
         &planets,
+        sayan,
     );
     let vimsopaka = strengths::compute_vimsopaka(&planets);
     let bhava_bala = strengths::compute_bhava_bala(&lagna, &planets, &shadbala, &bhava_chalit);
-    let avasthas = strengths::compute_avasthas(&planets);
+    let avasthas = strengths::compute_avasthas_full(&lagna, &planets, jd_ut, sunrise_jd);
     let panchadha_maitri = strengths::compute_panchadha_maitri(&planets);
     let lal_kitab = lalkitab::compute_lal_kitab(&planets, birth.year);
+    let classical_chakras = strengths::compute_classical_chakras(&lagna, &planets, &panchanga);
 
     Ok(ChartCalculationResponse {
         birth_data: birth.clone(),
@@ -176,6 +195,7 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
         avasthas,
         panchadha_maitri,
         lal_kitab,
+        classical_chakras,
     })
 }
 
@@ -228,6 +248,7 @@ mod tests {
             ayanamsha: "Lahiri".to_string(),
             node_type: "Mean".to_string(),
             horary_seed: None,
+            ..Default::default()
         }
     }
 
@@ -534,6 +555,7 @@ mod tests {
             ayanamsha: "Lahiri".to_string(),
             node_type: "Mean".to_string(),
             horary_seed: None,
+            ..Default::default()
         };
         let g = calculate_chart(&gandhi).expect("Gandhi chart failed");
         assert_eq!(g.lagna.rashi, 6, "Gandhi Lagna must be Libra (6)");
@@ -559,6 +581,7 @@ mod tests {
             ayanamsha: "Lahiri".to_string(),
             node_type: "Mean".to_string(),
             horary_seed: None,
+            ..Default::default()
         };
         let v = calculate_chart(&vivek).expect("Vivekananda chart failed");
         assert_eq!(v.lagna.rashi, 8, "Vivekananda Lagna must be Sagittarius (8)");
@@ -583,6 +606,7 @@ mod tests {
             ayanamsha: "Lahiri".to_string(),
             node_type: "Mean".to_string(),
             horary_seed: None,
+            ..Default::default()
         };
         let e = calculate_chart(&einstein).expect("Einstein chart failed");
         assert_eq!(e.lagna.rashi, 2, "Einstein Lagna must be Gemini (2)");
@@ -606,6 +630,7 @@ mod tests {
             ayanamsha: "Aryabhata".to_string(),
             node_type: "True".to_string(),
             horary_seed: None,
+            ..Default::default()
         };
         let syd = calculate_chart(&sydney).expect("Sydney chart failed");
         assert_eq!(syd.ashtakavarga.sav_total, 337);
@@ -651,5 +676,88 @@ mod tests {
         for tp in &tr.transit_planets {
             assert!(!tp.kakshya_lord.is_empty());
         }
+    }
+
+    #[test]
+    fn test_sayan_tropical_mode() {
+        let mut b = sample_birth();
+        let sid = calculate_chart(&b).expect("sidereal chart failed");
+        b.ayanamsha = "Sayan".to_string();
+        let trop = calculate_chart(&b).expect("sayan chart failed");
+
+        assert_eq!(trop.panchanga.ayanamsha_value, 0.0);
+        assert!((trop.lagna.longitude - trop.lagna.tropical_longitude).abs() < 1e-6);
+        assert!((trop.lagna.longitude - sid.lagna.tropical_longitude).abs() < 1e-3);
+        for (tp, sp) in trop.planets.iter().zip(sid.planets.iter()) {
+            assert!((tp.longitude - tp.tropical_longitude).abs() < 1e-6);
+            assert!((tp.longitude - sp.tropical_longitude).abs() < 1e-3);
+        }
+        assert_eq!(trop.bhava_chalit.cusps.len(), 12);
+    }
+
+    #[test]
+    fn test_aryabhatt_toggles_and_classical_chakras() {
+        let amitabh_default = BirthData {
+            name: "Amitabh Bachchan".to_string(),
+            year: 1942,
+            month: 10,
+            day: 11,
+            hour: 16,
+            minute: 0,
+            second: 0,
+            tz_offset: 5.5,
+            latitude: 25.45,
+            longitude: 81.85,
+            altitude: 0.0,
+            place: "Allahabad, India".to_string(),
+            ayanamsha: "Lahiri".to_string(),
+            node_type: "Mean".to_string(),
+            ..Default::default()
+        };
+        let def = calculate_chart(&amitabh_default).expect("default amitabh failed");
+        assert_eq!(def.panchanga.masa, "Ashwin");
+        assert_eq!(def.ashtakavarga.sav_total, 337);
+        assert_eq!(def.planets[7].dignity, "Neutral");
+        assert_eq!(def.classical_chakras.avakahada.gana, "Deva");
+        assert_eq!(def.classical_chakras.avakahada.yoni, "Mahisha (Buffalo)");
+        assert_eq!(def.classical_chakras.avakahada.nadi, "Antya");
+        assert_eq!(def.classical_chakras.avakahada.namakshar, "Re");
+        assert_eq!(def.classical_chakras.avakahada.paya_rashi, "Rajata (Silver)");
+        assert_eq!(def.classical_chakras.ghatak.masa, "Magha");
+        assert_eq!(def.classical_chakras.ghatak.vara, "Thursday");
+        assert_eq!(def.classical_chakras.ghatak.nakshatra, "Shatabhisha");
+        assert_eq!(def.classical_chakras.ghatak.lagna, "Meena (Pisces)");
+        assert_eq!(def.classical_chakras.tara.len(), 9);
+        assert_eq!(def.classical_chakras.tara[0].tara_name, "Janma");
+        assert_eq!(def.classical_chakras.tara[0].nakshatras[0], "Swati");
+        for a in &def.avasthas {
+            assert!(!a.lajjitadi.is_empty());
+            assert!(!a.shayanadi.is_empty());
+        }
+
+        let amitabh_arya = BirthData {
+            sunrise_mode: "CenterNoRefraction".to_string(),
+            dasha_year_days: 360.0,
+            sav_include_lagna: true,
+            node_dignity_mode: "Classical".to_string(),
+            ..amitabh_default
+        };
+        let arya = calculate_chart(&amitabh_arya).expect("aryabhatt-mode amitabh failed");
+        assert_eq!(arya.ashtakavarga.sav_total, 386);
+        assert_eq!(arya.ashtakavarga.lagna_bav.unwrap(), [4, 3, 3, 7, 4, 4, 4, 5, 6, 2, 4, 3]);
+        // CenterNoRefraction sunrise in Allahabad on 1942-10-11 is ~06:02:29 (vs 05:59:58 with refraction)
+        assert!(
+            arya.panchanga.sunrise > def.panchanga.sunrise && arya.panchanga.sunrise.starts_with("06:02:"),
+            "Expected CenterNoRefraction sunrise > {} (~06:02:xx), got {}",
+            def.panchanga.sunrise,
+            arya.panchanga.sunrise
+        );
+        assert_eq!(arya.planets[7].dignity, "Enemy"); // Rahu in Leo (4)
+        assert_eq!(arya.planets[8].dignity, "Neutral"); // Ketu in Aquarius (10)
+        // 360-day Savana year shifts Jupiter MD end date earlier than 365.2425-day year
+        assert_ne!(
+            arya.dashas[0].mahadashas[1].end_date,
+            def.dashas[0].mahadashas[1].end_date
+        );
     }
 }

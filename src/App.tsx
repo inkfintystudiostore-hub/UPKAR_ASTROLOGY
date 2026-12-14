@@ -523,7 +523,7 @@ export const App: React.FC = () => {
           </button>
         </div>
 
-        <div className="style-switcher" title="Switch Vedic Chart Style">
+        <div className="style-switcher" title="Switch Chart Style (Vedic & Western)">
           <button className={chartStyle === "north" ? "active" : ""} onClick={() => setChartStyle("north")}>
             North
           </button>
@@ -532,6 +532,9 @@ export const App: React.FC = () => {
           </button>
           <button className={chartStyle === "east" ? "active" : ""} onClick={() => setChartStyle("east")}>
             East
+          </button>
+          <button className={chartStyle === "western" ? "active" : ""} onClick={() => setChartStyle("western")}>
+            Western
           </button>
         </div>
       </nav>

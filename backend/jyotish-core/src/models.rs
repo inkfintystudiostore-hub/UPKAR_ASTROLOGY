@@ -22,6 +22,18 @@ pub struct BirthData {
     /// Optional KP Horary seed number (1..=249) for Prashna cusp rotation
     #[serde(default)]
     pub horary_seed: Option<u16>,
+    /// Sunrise/sunset limb/refraction mode: "CenterRefraction" (default), "UpperLimbRefraction", "CenterNoRefraction"
+    #[serde(default = "default_sunrise_mode")]
+    pub sunrise_mode: String,
+    /// Dasha year length in days (365.2425 default, or 360.0 Savana)
+    #[serde(default = "default_dasha_year_days")]
+    pub dasha_year_days: f64,
+    /// Whether to include Lagna BAV (+49) in Sarvashtakavarga (386 vs 337)
+    #[serde(default)]
+    pub sav_include_lagna: bool,
+    /// Rahu/Ketu dignity mode: "Neutral" (default) or "Classical"
+    #[serde(default = "default_node_dignity_mode")]
+    pub node_dignity_mode: String,
 }
 
 fn default_ayanamsha() -> String {
@@ -30,6 +42,44 @@ fn default_ayanamsha() -> String {
 
 fn default_node_type() -> String {
     "Mean".to_string()
+}
+
+fn default_sunrise_mode() -> String {
+    "CenterRefraction".to_string()
+}
+
+fn default_dasha_year_days() -> f64 {
+    365.2425
+}
+
+fn default_node_dignity_mode() -> String {
+    "Neutral".to_string()
+}
+
+impl Default for BirthData {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            year: 2000,
+            month: 1,
+            day: 1,
+            hour: 12,
+            minute: 0,
+            second: 0,
+            tz_offset: 5.5,
+            latitude: 23.6739,
+            longitude: 86.9524,
+            altitude: 0.0,
+            place: String::new(),
+            ayanamsha: default_ayanamsha(),
+            node_type: default_node_type(),
+            horary_seed: None,
+            sunrise_mode: default_sunrise_mode(),
+            dasha_year_days: default_dasha_year_days(),
+            sav_include_lagna: false,
+            node_dignity_mode: default_node_dignity_mode(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -301,6 +351,57 @@ pub struct PlanetAvasthaEntry {
     pub baladi_effect: String,
     pub jagradadi: String,
     pub deeptadi: String,
+    #[serde(default)]
+    pub lajjitadi: String,
+    #[serde(default)]
+    pub shayanadi: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct AvakahadaChakra {
+    pub lagna_lord: String,
+    pub rashi_lord: String,
+    pub nakshatra_pada: String,
+    pub nakshatra_lord: String,
+    pub gana: String,
+    pub yoni: String,
+    pub nadi: String,
+    pub varna: String,
+    pub vashya: String,
+    pub tatva: String,
+    pub paya_rashi: String,
+    pub paya_nakshatra: String,
+    pub namakshar: String,
+    pub bhayat: String,
+    pub bhabhog: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct GhatakChakra {
+    pub rashi: String,
+    pub masa: String,
+    pub tithi: String,
+    pub vara: String,
+    pub nakshatra: String,
+    pub yoga: String,
+    pub karana: String,
+    pub prahara: String,
+    pub lagna: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct TaraChakraRow {
+    pub tara_number: u8,
+    pub tara_name: String,
+    pub favorable: bool,
+    pub nakshatras: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ClassicalChakras {
+    pub avakahada: AvakahadaChakra,
+    pub ghatak: GhatakChakra,
+    pub tara: Vec<TaraChakraRow>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -344,6 +445,8 @@ pub struct AshtakavargaResult {
     pub bav: Vec<AshtakavargaTable>,
     pub sav: [u16; 12],
     pub sav_total: u16,
+    #[serde(default)]
+    pub lagna_bav: Option<[u8; 12]>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -536,6 +639,8 @@ pub struct ChartCalculationResponse {
     pub panchadha_maitri: Vec<MaitriRow>,
     #[serde(default)]
     pub lal_kitab: LalKitabResult,
+    #[serde(default)]
+    pub classical_chakras: ClassicalChakras,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

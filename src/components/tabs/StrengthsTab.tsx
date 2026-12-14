@@ -248,7 +248,7 @@ export const StrengthsTab: React.FC<Props> = ({ data, chartStyle }) => {
           {data.avasthas && data.avasthas.length > 0 && (
             <div className="card">
               <div className="card-header">
-                <span>Planetary Avasthas (Baladi · Jagradadi · Deeptadi)</span>
+                <span>Planetary Avasthas (Baladi · Jagradadi · Deeptadi · Lajjitadi · Shayanadi)</span>
                 <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 400 }}>
                   Classical Parashara maturity, alertness &amp; mood states
                 </span>
@@ -262,6 +262,8 @@ export const StrengthsTab: React.FC<Props> = ({ data, chartStyle }) => {
                       <th>Delivery Capacity</th>
                       <th>Jagradadi (Alertness)</th>
                       <th>Deeptadi (Mood)</th>
+                      <th>Lajjitadi</th>
+                      <th>Shayanadi</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -274,6 +276,8 @@ export const StrengthsTab: React.FC<Props> = ({ data, chartStyle }) => {
                         <td>
                           <span className="badge badge-neutral">{a.deeptadi}</span>
                         </td>
+                        <td>{a.lajjitadi || "—"}</td>
+                        <td>{a.shayanadi || "—"}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -391,17 +395,32 @@ export const StrengthsTab: React.FC<Props> = ({ data, chartStyle }) => {
                       </tr>
                     );
                   })}
+                  {avMode === "raw" && data.ashtakavarga.lagna_bav && (
+                    <tr style={{ color: "var(--text-secondary)" }}>
+                      <td style={{ fontWeight: 600 }}>
+                        Lagna BAV {data.birth_data.sav_include_lagna ? "(in SAV)" : "(ref)"}
+                      </td>
+                      {data.ashtakavarga.lagna_bav.map((v, i) => (
+                        <td key={i} className="mono" style={{ textAlign: "center" }}>
+                          {v}
+                        </td>
+                      ))}
+                      <td className="mono" style={{ textAlign: "center", fontWeight: 700 }}>
+                        {data.ashtakavarga.lagna_bav.reduce((a, b) => a + b, 0)}
+                      </td>
+                    </tr>
+                  )}
                   {(() => {
                     const colTotals = Array.from({ length: 12 }, (_, r) =>
-                      data.ashtakavarga.bav.reduce((sum, row) => {
-                        const arr =
-                          avMode === "raw"
-                            ? row.bindus
-                            : avMode === "trikona"
-                              ? row.trikona_reduced
-                              : row.ekadhipatya_reduced;
-                        return sum + arr[r];
-                      }, 0)
+                      avMode === "raw"
+                        ? data.ashtakavarga.sav[r]
+                        : data.ashtakavarga.bav.reduce((sum, row) => {
+                            const arr =
+                              avMode === "trikona"
+                                ? row.trikona_reduced
+                                : row.ekadhipatya_reduced;
+                            return sum + arr[r];
+                          }, 0)
                     );
                     const grandTotal = colTotals.reduce((a, b) => a + b, 0);
                     return (

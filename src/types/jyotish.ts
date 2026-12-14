@@ -1,4 +1,4 @@
-export type ChartStyle = "north" | "south" | "east";
+export type ChartStyle = "north" | "south" | "east" | "western";
 export type ReaderMode = "reader" | "astrologer";
 
 export type AyanamshaType =
@@ -10,7 +10,11 @@ export type AyanamshaType =
   | "FaganBradley"
   | "PushyaPaksha"
   | "Aryabhata"
-  | "SuryaSiddhanta";
+  | "SuryaSiddhanta"
+  | "Sayan";
+
+export type SunriseMode = "CenterRefraction" | "UpperLimbRefraction" | "CenterNoRefraction";
+export type NodeDignityMode = "Neutral" | "Classical";
 
 export interface BirthData {
   name: string;
@@ -32,6 +36,10 @@ export interface BirthData {
   ayanamsha: AyanamshaType;
   node_type: "Mean" | "True";
   horary_seed?: number;
+  sunrise_mode?: SunriseMode;
+  dasha_year_days?: number;
+  sav_include_lagna?: boolean;
+  node_dignity_mode?: NodeDignityMode;
 }
 
 export interface PlanetPosition {
@@ -265,6 +273,51 @@ export interface PlanetAvasthaEntry {
   baladi_effect: string;
   jagradadi: string;
   deeptadi: string;
+  lajjitadi?: string;
+  shayanadi?: string;
+}
+
+export interface AvakahadaChakra {
+  lagna_lord: string;
+  rashi_lord: string;
+  nakshatra_pada: string;
+  nakshatra_lord: string;
+  gana: string;
+  yoni: string;
+  nadi: string;
+  varna: string;
+  vashya: string;
+  tatva: string;
+  paya_rashi: string;
+  paya_nakshatra: string;
+  namakshar: string;
+  bhayat: string;
+  bhabhog: string;
+}
+
+export interface GhatakChakra {
+  rashi: string;
+  masa: string;
+  tithi: string;
+  vara: string;
+  nakshatra: string;
+  yoga: string;
+  karana: string;
+  prahara: string;
+  lagna: string;
+}
+
+export interface TaraChakraRow {
+  tara_number: number;
+  tara_name: string;
+  favorable: boolean;
+  nakshatras: string[];
+}
+
+export interface ClassicalChakras {
+  avakahada: AvakahadaChakra;
+  ghatak: GhatakChakra;
+  tara: TaraChakraRow[];
 }
 
 export interface MaitriRow {
@@ -303,6 +356,7 @@ export interface AshtakavargaResult {
   bav: AshtakavargaTable[];
   sav: number[]; // 12 rashis
   sav_total: number;
+  lagna_bav?: number[];
 }
 
 export interface YogaItem {
@@ -462,6 +516,7 @@ export interface ChartCalculationResponse {
   avasthas?: PlanetAvasthaEntry[];
   panchadha_maitri?: MaitriRow[];
   lal_kitab?: LalKitabResult;
+  classical_chakras?: ClassicalChakras;
 }
 
 export interface TransitPlanet {

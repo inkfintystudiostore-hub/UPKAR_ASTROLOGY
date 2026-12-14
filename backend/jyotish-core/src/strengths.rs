@@ -1,7 +1,8 @@
 use crate::constants::*;
 use crate::models::{
-    AshtakavargaResult, AshtakavargaTable, BhavaBalaEntry, BhavaChalitResult, MaitriRow,
-    PlanetAvasthaEntry, PlanetPosition, ShadbalaEntry, VimsopakaEntry,
+    AshtakavargaResult, AshtakavargaTable, AvakahadaChakra, BhavaBalaEntry, BhavaChalitResult,
+    ClassicalChakras, GhatakChakra, MaitriRow, PanchangaInfo, PlanetAvasthaEntry, PlanetPosition,
+    ShadbalaEntry, TaraChakraRow, VimsopakaEntry,
 };
 use crate::vargas::varga_rashi;
 
@@ -140,7 +141,27 @@ fn ekadhipatya_shodhana(trikona: [u8; 12], occupied: &[bool; 12]) -> [u8; 12] {
     out
 }
 
+/// Classical BPHS Lagna Ashtakavarga benefic houses (49 bindus total)
+const LAGNA_BAV_RULES: [&[usize]; 8] = [
+    &[3, 4, 6, 10, 11, 12],             // From Sun (6)
+    &[3, 6, 10, 11, 12],                // From Moon (5)
+    &[1, 3, 6, 10, 11],                 // From Mars (5)
+    &[1, 2, 4, 6, 8, 10, 11],           // From Mercury (7)
+    &[1, 2, 4, 5, 6, 7, 9, 10, 11],     // From Jupiter (9)
+    &[1, 2, 3, 4, 5, 8, 9],             // From Venus (7)
+    &[1, 3, 4, 6, 10, 11],              // From Saturn (6)
+    &[3, 6, 10, 11],                    // From Lagna (4)
+];
+
 pub fn compute_ashtakavarga(lagna: &PlanetPosition, planets: &[PlanetPosition]) -> AshtakavargaResult {
+    compute_ashtakavarga_with_options(lagna, planets, false)
+}
+
+pub fn compute_ashtakavarga_with_options(
+    lagna: &PlanetPosition,
+    planets: &[PlanetPosition],
+    include_lagna: bool,
+) -> AshtakavargaResult {
     let mut refs = [0usize; 8];
     for i in 0..7 {
         refs[i] = planets[i].rashi;
@@ -183,8 +204,26 @@ pub fn compute_ashtakavarga(lagna: &PlanetPosition, planets: &[PlanetPosition]) 
         });
     }
 
+    let mut lagna_bav = [0u8; 12];
+    for (ref_idx, &ref_rashi) in refs.iter().enumerate() {
+        for &h in LAGNA_BAV_RULES[ref_idx] {
+            let target = (ref_rashi + h - 1) % 12;
+            lagna_bav[target] += 1;
+        }
+    }
+    if include_lagna {
+        for r in 0..12 {
+            sav[r] += lagna_bav[r] as u16;
+        }
+    }
+
     let sav_total: u16 = sav.iter().sum();
-    AshtakavargaResult { bav, sav, sav_total }
+    AshtakavargaResult {
+        bav,
+        sav,
+        sav_total,
+        lagna_bav: Some(lagna_bav),
+    }
 }
 
 /// Classical Shadbala calculation (in Virupas / Shashtiamshas; 60 Virupas = 1 Rupa)
@@ -732,9 +771,44 @@ pub fn compute_bhava_bala(
     entries
 }
 
-/// Classical Planetary Avasthas (Baladi, Jagradadi, Deeptadi) for Sun..Saturn
+/// Classical Planetary Avasthas (Baladi, Jagradadi, Deeptadi, Lajjitadi, Shayanadi) for Sun..Saturn
 pub fn compute_avasthas(planets: &[PlanetPosition]) -> Vec<PlanetAvasthaEntry> {
+    let fallback_lagna = &planets[0];
+    compute_avasthas_full(fallback_lagna, planets, 0.0, 0.0)
+}
+
+pub fn compute_avasthas_full(
+    lagna: &PlanetPosition,
+    planets: &[PlanetPosition],
+    jd_ut: f64,
+    sunrise_jd: f64,
+) -> Vec<PlanetAvasthaEntry> {
     let maitri = compute_panchadha_maitri_matrix(planets);
+    let moon_nak_1 = planets[1].nakshatra + 1;
+    let ghati = if jd_ut > 0.0 && sunrise_jd > 0.0 {
+        (((jd_ut - sunrise_jd).rem_euclid(1.0)) * 60.0).floor() as usize + 1
+    } else {
+        1
+    };
+    let lagna_1 = lagna.rashi + 1;
+
+    const SHAYANADI_NAMES: [&str; 12] = [
+        "Shayana (Resting)",
+        "Upaveshana (Seated)",
+        "Netrapani (Eyes & Hands)",
+        "Prakasha (Shining)",
+        "Gamana (Moving)",
+        "Agamana (Returning)",
+        "Sabha (Assembly)",
+        "Agama (Arriving)",
+        "Bhojana (Nourished)",
+        "Nrityalipsa (Playful)",
+        "Kautuka (Eager)",
+        "Nidra (Sleeping)",
+    ];
+
+    let is_malefic_idx = |idx: usize| matches!(idx, 0 | 2 | 6 | 7 | 8);
+
     (0..7)
         .map(|i| {
             let p = &planets[i];
@@ -780,13 +854,241 @@ pub fn compute_avasthas(planets: &[PlanetPosition]) -> Vec<PlanetAvasthaEntry> {
                 }
             };
 
+            // Lajjitadi Avastha (BPHS Ch. 45)
+            let conj_malefic = planets.iter().enumerate().any(|(j, other)| {
+                j != i && other.rashi == p.rashi && is_malefic_idx(j)
+            });
+            let conj_benefic = planets.iter().enumerate().any(|(j, other)| {
+                j != i && other.rashi == p.rashi && matches!(j, 3 | 4 | 5)
+            });
+            let conj_sun = i != 0 && planets[0].rashi == p.rashi;
+            let conj_sat = i != 6 && planets[6].rashi == p.rashi;
+            let conj_rahu_ke = planets[7].rashi == p.rashi || planets[8].rashi == p.rashi;
+            let lajjitadi = if p.house == 5 && (conj_rahu_ke || conj_sun || conj_sat || planets[2].rashi == p.rashi) {
+                "Lajjita (Ashamed)"
+            } else if p.dignity == "Exalted" || p.dignity == "Moolatrikona" {
+                "Garvita (Proud)"
+            } else if rel < 0 || conj_sat {
+                "Kshudhita (Hungry)"
+            } else if p.rashi % 3 == 3 && !conj_benefic && conj_malefic {
+                "Trishita (Thirsty)"
+            } else if conj_sun && conj_malefic {
+                "Kshobhita (Agitated)"
+            } else if rel > 0 || p.dignity == "Own Sign" || conj_benefic {
+                "Mudita (Delighted)"
+            } else {
+                "Shanta (Balanced)"
+            };
+
+            // Shayanadi Avastha (BPHS Ch. 45): ((C*P*A) + M + G + L) mod 12
+            let c_nak = p.nakshatra + 1;
+            let p_num = i + 1;
+            let a_nav = ((p.longitude / (360.0 / 108.0)).floor() as usize % 9) + 1;
+            let sh_idx = (c_nak * p_num * a_nav + moon_nak_1 + ghati + lagna_1) % 12;
+            let shayanadi = SHAYANADI_NAMES[sh_idx];
+
             PlanetAvasthaEntry {
                 planet: PLANET_NAMES[i].to_string(),
                 baladi: baladi.to_string(),
                 baladi_effect: baladi_effect.to_string(),
                 jagradadi: jagradadi.to_string(),
                 deeptadi: deeptadi.to_string(),
+                lajjitadi: lajjitadi.to_string(),
+                shayanadi: shayanadi.to_string(),
             }
         })
         .collect()
+}
+
+fn format_ghati_pal_vipal(ghatis: f64) -> String {
+    let total_vipal = (ghatis.max(0.0) * 3600.0).round() as u64;
+    let g = total_vipal / 3600;
+    let p = (total_vipal % 3600) / 60;
+    let v = total_vipal % 60;
+    format!("{:02}:{:02}:{:02} Ghati", g, p, v)
+}
+
+/// Classical Avakahada Chakra, Ghatak Chakra, and 9-Tara Chakra
+pub fn compute_classical_chakras(
+    lagna: &PlanetPosition,
+    planets: &[PlanetPosition],
+    panchanga: &PanchangaInfo,
+) -> ClassicalChakras {
+    let moon = &planets[1];
+    let nak = moon.nakshatra % 27;
+    let pada_idx = (moon.pada.saturating_sub(1) as usize).min(3);
+    let pada_108 = nak * 4 + pada_idx;
+
+    const NAMAKSHAR: [&str; 108] = [
+        "Chu", "Che", "Cho", "La",       // 0 Ashwini
+        "Li", "Lu", "Le", "Lo",          // 1 Bharani
+        "A", "I", "U", "E",              // 2 Krittika
+        "O", "Va", "Vi", "Vu",           // 3 Rohini
+        "Ve", "Vo", "Ka", "Ki",          // 4 Mrigashira
+        "Ku", "Gha", "Nga", "Chha",      // 5 Ardra
+        "Ke", "Ko", "Ha", "Hi",          // 6 Punarvasu
+        "Hu", "He", "Ho", "Da",          // 7 Pushya
+        "Di", "Du", "De", "Do",          // 8 Ashlesha
+        "Ma", "Mi", "Mu", "Me",          // 9 Magha
+        "Mo", "Ta", "Ti", "Tu",          // 10 Purva Phalguni
+        "Te", "To", "Pa", "Pi",          // 11 Uttara Phalguni
+        "Pu", "Sha", "Na", "Tha",        // 12 Hasta
+        "Pe", "Po", "Ra", "Ri",          // 13 Chitra
+        "Ru", "Re", "Ro", "Ta",          // 14 Swati
+        "Ti", "Tu", "Te", "To",          // 15 Vishakha
+        "Na", "Ni", "Nu", "Ne",          // 16 Anuradha
+        "No", "Ya", "Yi", "Yu",          // 17 Jyeshtha
+        "Ye", "Yo", "Bha", "Bhi",        // 18 Mula
+        "Bhu", "Dha", "Pha", "Dha",      // 19 Purva Ashadha
+        "Bhe", "Bho", "Ja", "Ji",        // 20 Uttara Ashadha
+        "Khi", "Khu", "Khe", "Kho",      // 21 Shravana
+        "Ga", "Gi", "Gu", "Ge",          // 22 Dhanishta
+        "Go", "Sa", "Si", "Su",          // 23 Shatabhisha
+        "Se", "So", "Da", "Di",          // 24 Purva Bhadrapada
+        "Du", "Tha", "Jha", "Da",        // 25 Uttara Bhadrapada
+        "De", "Do", "Cha", "Chi",        // 26 Revati
+    ];
+
+    const GANA_BY_NAK: [&str; 27] = [
+        "Deva", "Manushya", "Rakshasa", "Manushya", "Deva", "Manushya", "Deva", "Deva", "Rakshasa",
+        "Rakshasa", "Manushya", "Manushya", "Deva", "Rakshasa", "Deva", "Rakshasa", "Deva", "Rakshasa",
+        "Rakshasa", "Manushya", "Manushya", "Deva", "Rakshasa", "Rakshasa", "Manushya", "Manushya", "Deva",
+    ];
+    const YONI_BY_NAK: [&str; 27] = [
+        "Ashwa (Horse)", "Gaja (Elephant)", "Mesha (Sheep)", "Sarpa (Serpent)", "Sarpa (Serpent)",
+        "Shwana (Dog)", "Marjara (Cat)", "Mesha (Sheep)", "Marjara (Cat)", "Mushaka (Rat)",
+        "Mushaka (Rat)", "Gau (Cow)", "Mahisha (Buffalo)", "Vyaghra (Tiger)", "Mahisha (Buffalo)",
+        "Vyaghra (Tiger)", "Mriga (Deer)", "Mriga (Deer)", "Shwana (Dog)", "Vanara (Monkey)",
+        "Nakula (Mongoose)", "Vanara (Monkey)", "Simha (Lion)", "Ashwa (Horse)", "Simha (Lion)",
+        "Gau (Cow)", "Gaja (Elephant)",
+    ];
+    const NADI_BY_NAK: [&str; 27] = [
+        "Adi", "Madhya", "Antya", "Antya", "Madhya", "Adi", "Adi", "Madhya", "Antya",
+        "Antya", "Madhya", "Adi", "Adi", "Madhya", "Antya", "Antya", "Madhya", "Adi",
+        "Adi", "Madhya", "Antya", "Antya", "Madhya", "Adi", "Adi", "Madhya", "Antya",
+    ];
+
+    let mr = moon.rashi % 12;
+    let varna = match mr {
+        3 | 7 | 11 => "Brahmin",
+        0 | 4 | 8 => "Kshatriya",
+        1 | 5 | 9 => "Vaishya",
+        _ => "Shudra",
+    };
+    let vashya = match mr {
+        0 | 1 => "Chatushpada (Quadruped)",
+        2 | 5 | 6 | 10 => "Manava (Human)",
+        3 | 11 => "Jalachara (Aquatic)",
+        4 => "Vanachara (Wild)",
+        7 => "Keeta (Insect)",
+        8 => if moon.degree_in_rashi < 15.0 { "Manava (Human)" } else { "Chatushpada (Quadruped)" },
+        _ => if moon.degree_in_rashi < 15.0 { "Chatushpada (Quadruped)" } else { "Jalachara (Aquatic)" },
+    };
+    let tatva = match mr % 4 {
+        0 => "Agni (Fire)",
+        1 => "Prithvi (Earth)",
+        2 => "Vayu (Air)",
+        _ => "Jala (Water)",
+    };
+    let paya_rashi = match moon.house {
+        1 | 6 | 11 => "Swarna (Gold)",
+        2 | 5 | 9 => "Rajata (Silver)",
+        3 | 7 | 10 => "Tamra (Copper)",
+        _ => "Loha (Iron)",
+    };
+    // Classical Nakshatra Paya (Gold: Revati, Ashwini, Bharani | Silver: Krittika..Pushya, Swati..Shatabhisha | etc.)
+    let paya_nakshatra = match nak {
+        0 | 1 | 26 => "Swarna (Gold)",
+        2 | 3 | 4 | 5 | 6 | 7 | 14 | 15 | 16 | 17 | 22 | 23 => "Rajata (Silver)",
+        8 | 9 | 10 | 11 | 12 | 13 => "Tamra (Copper)",
+        _ => "Loha (Iron)",
+    };
+
+    let nak_span = 360.0 / 27.0;
+    let moon_speed = moon.speed.abs().max(10.0);
+    let bhayat_ghatis = ((moon.longitude % nak_span) / moon_speed) * 60.0;
+    let bhabhog_ghatis = (nak_span / moon_speed) * 60.0;
+
+    let lagna_lord = PLANET_NAMES[RASHI_LORD_IDX[lagna.rashi % 12]];
+    let rashi_lord = PLANET_NAMES[RASHI_LORD_IDX[mr]];
+
+    let avakahada = AvakahadaChakra {
+        lagna_lord: format!("{} ({})", lagna.rashi_name.split(' ').next().unwrap_or(""), lagna_lord),
+        rashi_lord: format!("{} ({})", moon.rashi_name.split(' ').next().unwrap_or(""), rashi_lord),
+        nakshatra_pada: format!("{}-{}", moon.nakshatra_name, moon.pada),
+        nakshatra_lord: moon.nakshatra_lord.clone(),
+        gana: GANA_BY_NAK[nak].to_string(),
+        yoni: YONI_BY_NAK[nak].to_string(),
+        nadi: NADI_BY_NAK[nak].to_string(),
+        varna: varna.to_string(),
+        vashya: vashya.to_string(),
+        tatva: tatva.to_string(),
+        paya_rashi: paya_rashi.to_string(),
+        paya_nakshatra: paya_nakshatra.to_string(),
+        namakshar: NAMAKSHAR[pada_108].to_string(),
+        bhayat: format_ghati_pal_vipal(bhayat_ghatis),
+        bhabhog: format_ghati_pal_vipal(bhabhog_ghatis),
+    };
+
+    // Classical 12-Rashi Ghatak Chakra (Muhurta Chintamani / North Indian standard)
+    let (g_masa, g_tithi, g_vara, g_nak, g_yoga, g_karana, g_prahara, g_lagna) = match mr {
+        0 => ("Kartika", "1, 6, 11 (Nanda)", "Sunday", "Magha", "Vishkumbha", "Bava", "1", "Mesha (Aries)"),
+        1 => ("Margashirsha", "5, 10, 15 (Purna)", "Saturday", "Hasta", "Vyaghata", "Balava", "2", "Vrishabha (Taurus)"),
+        2 => ("Ashadha", "2, 7, 12 (Bhadra)", "Monday", "Swati", "Shoola", "Kaulava", "3", "Simha (Leo)"),
+        3 => ("Pausha", "2, 7, 12 (Bhadra)", "Wednesday", "Anuradha", "Dhriti", "Taitila", "4", "Tula (Libra)"),
+        4 => ("Jyeshtha", "3, 8, 13 (Jaya)", "Saturday", "Mula", "Atiganda", "Gara", "1", "Makara (Capricorn)"),
+        5 => ("Bhadrapada", "5, 10, 15 (Purna)", "Saturday", "Shravana", "Vaidhriti", "Vanija", "1", "Vrishabha (Taurus)"),
+        6 => ("Magha", "4, 9, 14 (Rikta)", "Thursday", "Shatabhisha", "Sukarma", "Taitila", "4", "Meena (Pisces)"),
+        7 => ("Ashwin", "1, 6, 11 (Nanda)", "Friday", "Revati", "Vajra", "Bava", "1", "Vrishchika (Scorpio)"),
+        8 => ("Shravana", "3, 8, 13 (Jaya)", "Friday", "Ashwini", "Parigha", "Vishti", "2", "Karka (Cancer)"),
+        9 => ("Vaishakha", "4, 9, 14 (Rikta)", "Tuesday", "Rohini", "Siddha", "Balava", "3", "Kumbha (Aquarius)"),
+        10 => ("Chaitra", "3, 8, 13 (Jaya)", "Thursday", "Ardra", "Vyatipata", "Gara", "4", "Dhanu (Sagittarius)"),
+        _ => ("Phalguna", "5, 10, 15 (Purna)", "Friday", "Ashlesha", "Harshana", "Vishti", "3", "Kanya (Virgo)"),
+    };
+
+    let _ = panchanga; // reserved for future Muhurta cross-check flags
+    let ghatak = GhatakChakra {
+        rashi: moon.rashi_name.clone(),
+        masa: g_masa.to_string(),
+        tithi: g_tithi.to_string(),
+        vara: g_vara.to_string(),
+        nakshatra: g_nak.to_string(),
+        yoga: g_yoga.to_string(),
+        karana: g_karana.to_string(),
+        prahara: g_prahara.to_string(),
+        lagna: g_lagna.to_string(),
+    };
+
+    const TARA_NAMES: [(&str, bool); 9] = [
+        ("Janma", true),
+        ("Sampat", true),
+        ("Vipat", false),
+        ("Kshema", true),
+        ("Pratyari", false),
+        ("Sadhaka", true),
+        ("Vadha (Naidhana)", false),
+        ("Mitra", true),
+        ("Ati-Mitra", true),
+    ];
+    let tara = (0..9)
+        .map(|t| {
+            let (t_name, fav) = TARA_NAMES[t];
+            TaraChakraRow {
+                tara_number: (t + 1) as u8,
+                tara_name: t_name.to_string(),
+                favorable: fav,
+                nakshatras: vec![
+                    NAKSHATRA_NAMES[(nak + t) % 27].to_string(),
+                    NAKSHATRA_NAMES[(nak + t + 9) % 27].to_string(),
+                    NAKSHATRA_NAMES[(nak + t + 18) % 27].to_string(),
+                ],
+            }
+        })
+        .collect();
+
+    ClassicalChakras {
+        avakahada,
+        ghatak,
+        tara,
+    }
 }

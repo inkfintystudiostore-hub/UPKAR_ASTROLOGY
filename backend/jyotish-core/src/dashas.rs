@@ -121,9 +121,11 @@ fn build_nakshatra_dasha_jd(
     balance_fraction: f64,
     total_years: f64,
     min_span_years: f64,
+    days_per_year: f64,
 ) -> Vec<DashaPeriod> {
     let n = lords.len();
-    let target_end_jd = birth_jd + min_span_years * DAYS_PER_YEAR;
+    let dpy = if days_per_year > 0.0 { days_per_year } else { DAYS_PER_YEAR };
+    let target_end_jd = birth_jd + min_span_years * dpy;
     let mut cursor = birth_jd;
     let mut mahas = Vec::new();
     let mut step = 0usize;
@@ -137,11 +139,11 @@ fn build_nakshatra_dasha_jd(
             full_yrs
         };
         let md_start = cursor;
-        let md_end = md_start + md_yrs * DAYS_PER_YEAR;
+        let md_end = md_start + md_yrs * dpy;
         let md_current = now_jd >= md_start && now_jd < md_end;
 
         let theoretical_md_start = if step == 0 {
-            md_end - full_yrs * DAYS_PER_YEAR
+            md_end - full_yrs * dpy
         } else {
             md_start
         };
@@ -153,7 +155,7 @@ fn build_nakshatra_dasha_jd(
             let (ad_lord, ad_base) = lords[ad_idx];
             let ad_yrs = full_yrs * ad_base / total_years;
             let ad_start = ad_cursor;
-            let ad_end = ad_start + ad_yrs * DAYS_PER_YEAR;
+            let ad_end = ad_start + ad_yrs * dpy;
             ad_cursor = ad_end;
 
             if ad_end <= birth_jd {
@@ -169,14 +171,14 @@ fn build_nakshatra_dasha_jd(
                 let (pd_lord, pd_base) = lords[pd_idx];
                 let pd_yrs = ad_yrs * pd_base / total_years;
                 let pd_start = pd_cursor;
-                let pd_end = pd_start + pd_yrs * DAYS_PER_YEAR;
+                let pd_end = pd_start + pd_yrs * dpy;
                 pd_cursor = pd_end;
 
                 if pd_end <= birth_jd {
                     continue;
                 }
                 let eff_pd_start = pd_start.max(birth_jd);
-                let eff_pd_yrs = (pd_end - eff_pd_start) / DAYS_PER_YEAR;
+                let eff_pd_yrs = (pd_end - eff_pd_start) / dpy;
                 pds.push(DashaPeriod {
                     lord: pd_lord.to_string(),
                     start_date: fmt_jd_date(eff_pd_start, tz_offset),
@@ -191,7 +193,7 @@ fn build_nakshatra_dasha_jd(
                 });
             }
 
-            let eff_ad_yrs = (ad_end - eff_ad_start) / DAYS_PER_YEAR;
+            let eff_ad_yrs = (ad_end - eff_ad_start) / dpy;
             ads.push(DashaPeriod {
                 lord: ad_lord.to_string(),
                 start_date: fmt_jd_date(eff_ad_start, tz_offset),
@@ -535,6 +537,11 @@ pub fn compute_all_dashas(
 ) -> Vec<DashaSystemResult> {
     let birth_jd = birth_to_jd_ut(birth);
     let now_jd = now_jd_ut();
+    let dpy = if birth.dasha_year_days > 0.0 {
+        birth.dasha_year_days
+    } else {
+        DAYS_PER_YEAR
+    };
 
     let moon_lon = planets[1].longitude;
     let nak_span = 360.0 / 27.0;
@@ -555,6 +562,7 @@ pub fn compute_all_dashas(
             balance,
             120.0,
             100.0,
+            dpy,
         ),
     };
 
@@ -573,6 +581,7 @@ pub fn compute_all_dashas(
             balance,
             36.0,
             100.0,
+            dpy,
         ),
     };
 
@@ -604,6 +613,7 @@ pub fn compute_all_dashas(
             asht_balance,
             108.0,
             100.0,
+            dpy,
         ),
     };
 
@@ -702,6 +712,7 @@ pub fn compute_all_dashas(
             balance,
             40.0,
             100.0,
+            dpy,
         ),
     };
 
@@ -855,5 +866,15 @@ pub fn compute_mudda_dasha(start_date: NaiveDate, moon_lon: f64) -> Vec<DashaPer
         ("Saturn", 19.0 / 120.0),
         ("Mercury", 17.0 / 120.0),
     ];
-    build_nakshatra_dasha_jd(start_jd, now_jd, 0.0, &mudda_lords, nak_idx % 9, balance, 1.0, 0.999)
+    build_nakshatra_dasha_jd(
+        start_jd,
+        now_jd,
+        0.0,
+        &mudda_lords,
+        nak_idx % 9,
+        balance,
+        1.0,
+        0.999,
+        DAYS_PER_YEAR,
+    )
 }
