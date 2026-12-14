@@ -1,5 +1,5 @@
 import type { ChartCalculationResponse } from "../types/jyotish";
-import { localizePlanet, localizeRashi, type AppLang } from "./i18n";
+import { localizeDignity, localizeHouseOrdinal, localizePlanet, localizeRashi, type AppLang } from "./i18n";
 
 export interface HousePhaladesh {
   house: number;
@@ -82,9 +82,12 @@ export function build12HousePhaladesh(data: ChartCalculationResponse, lang: AppL
     const gentle = (bb && bb.rank >= 9) || sav <= 24;
 
     let text = "";
+    const lordDigLoc = lordP ? localizeDignity(lordP.dignity, lang) : "";
+    const hOrd = localizeHouseOrdinal(h, lang);
+    const lordHOrd = lordP ? localizeHouseOrdinal(lordP.house, lang) : "";
     if (lang === "bn") {
       const lordClause = lordP
-        ? `এই ভাবের অধিপতি ${lordLoc} জন্মকুষ্ঠির ${lordP.house}ম ভাবে (${lordP.dignity}) অবস্থান করছেন।`
+        ? `এই ভাবের অধিপতি ${lordLoc} জন্মকুষ্ঠির ${lordHOrd} ভাবে (${lordDigLoc}) অবস্থান করছেন।`
         : "";
       const occClause = occNames ? `এখানে ${occNames} অবস্থান করে ভাবটিকে সক্রিয় করেছেন।` : "এই ভাবটি গ্রহশূন্য হওয়ায় ভাবপতির অবস্থান ও দৃষ্টির উপর ফল নির্ভরশীল।";
       const strengthClause = strong
@@ -92,10 +95,10 @@ export function build12HousePhaladesh(data: ChartCalculationResponse, lang: AppL
         : gentle
           ? `অষ্টকবর্গ (${sav}) মাঝারি/কম হওয়ায় ধৈর্য, সঠিক দশা ও পরিকল্পিত প্রচেষ্টায় সুফল মিলবে।`
           : `অষ্টকবর্গ (${sav}) ভারসাম্যপূর্ণ; শুভ দশা-অন্তর্দশায় স্থায়ী অগ্রগতি দেখা যায়।`;
-      text = `${rashi} রাশি ${h}ম ভাবে উদিত। ${lordClause} ${occClause} ${strengthClause}`;
+      text = `${rashi} রাশি ${hOrd} ভাবে উদিত। ${lordClause} ${occClause} ${strengthClause}`;
     } else if (lang === "hi") {
       const lordClause = lordP
-        ? `इस भाव के स्वामी ${lordLoc} कुंडली के ${lordP.house}वें भाव में (${lordP.dignity}) स्थित हैं।`
+        ? `इस भाव के स्वामी ${lordLoc} कुंडली के ${lordHOrd} भाव में (${lordDigLoc}) स्थित हैं।`
         : "";
       const occClause = occNames ? `यहाँ ${occNames} की उपस्थिति इस भाव को सक्रिय करती है।` : "यह भाव ग्रह-रहित है, अतः इसके फल भावेश और दृष्टियों से निर्धारित होते हैं।";
       const strengthClause = strong
@@ -103,7 +106,7 @@ export function build12HousePhaladesh(data: ChartCalculationResponse, lang: AppL
         : gentle
           ? `अष्टकवर्ग (${sav}) मध्यम/कम होने से धैर्य, सही दशा और नियमित प्रयास से उत्तम परिणाम मिलेंगे।`
           : `अष्टकवर्ग (${sav}) संतुलित है; अनुकूल दशा में स्थिर प्रगति प्राप्त होती है।`;
-      text = `${h}वें भाव में ${rashi} राशि स्थित है। ${lordClause} ${occClause} ${strengthClause}`;
+      text = `${hOrd} भाव में ${rashi} राशि स्थित है। ${lordClause} ${occClause} ${strengthClause}`;
     } else {
       const lordClause = lordP
         ? `Its lord ${lordLoc} is placed in House ${lordP.house} in ${lordP.dignity} dignity.`

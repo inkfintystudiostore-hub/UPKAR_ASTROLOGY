@@ -177,6 +177,48 @@ export function localizePlanet(name: string, lang: AppLang): string {
   return PLANET_LOCALIZED[lang][name] || name;
 }
 
+const DIGNITY_LOCALIZED: Record<AppLang, Record<string, string>> = {
+  en: {},
+  bn: {
+    Exalted: "উচ্চস্থ",
+    Moolatrikona: "মূলত্রিকোণ",
+    "Own Sign": "স্বক্ষেত্র",
+    "Great Friend": "অধিমিত্র",
+    Friend: "মিত্রক্ষেত্র",
+    Neutral: "সমক্ষেত্র",
+    Enemy: "শত্রুক্ষেত্র",
+    "Great Enemy": "অধিশত্রু",
+    Debilitated: "নীচস্থ",
+    Lagna: "লগ্ন",
+  },
+  hi: {
+    Exalted: "उच्च",
+    Moolatrikona: "मूलत्रिकोण",
+    "Own Sign": "स्वगृही",
+    "Great Friend": "अधिमित्र",
+    Friend: "मित्रक्षेत्र",
+    Neutral: "समक्षेत्र",
+    Enemy: "शत्रुक्षेत्र",
+    "Great Enemy": "अधिशत्रु",
+    Debilitated: "नीच",
+    Lagna: "लग्न",
+  },
+};
+
+export function localizeDignity(dignity: string, lang: AppLang): string {
+  return DIGNITY_LOCALIZED[lang][dignity] || dignity;
+}
+
+const BN_ORDINALS = ["১ম", "২য়", "৩য়", "৪র্থ", "৫ম", "৬ষ্ঠ", "৭ম", "৮ম", "৯ম", "১০ম", "১১শ", "১২শ"];
+const HI_ORDINALS = ["पहले", "दूसरे", "तीसरे", "चौथे", "पाँचवें", "छठे", "सातवें", "आठवें", "नौवें", "दसवें", "ग्यारहवें", "बारहवें"];
+
+export function localizeHouseOrdinal(house: number, lang: AppLang): string {
+  const idx = Math.max(0, Math.min(11, house - 1));
+  if (lang === "bn") return BN_ORDINALS[idx];
+  if (lang === "hi") return HI_ORDINALS[idx];
+  return `House ${house}`;
+}
+
 export const PRINT_STRINGS: Record<
   AppLang,
   {

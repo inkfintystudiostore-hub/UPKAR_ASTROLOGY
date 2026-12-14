@@ -7,7 +7,7 @@ import { SudarshanaChakra } from "./charts/SudarshanaChakra";
 import { buildLifeReports, computeRemedies, scanDoshas } from "../utils/lifeInsights";
 import { computeNumerology } from "../utils/numerology";
 import { build12HousePhaladesh } from "../utils/phaladesh";
-import { localizePlanet, localizeRashi, PRINT_STRINGS, type AppLang } from "../utils/i18n";
+import { localizeDignity, localizePlanet, localizeRashi, PRINT_STRINGS, type AppLang } from "../utils/i18n";
 
 interface Props {
   data: ChartCalculationResponse;
@@ -121,9 +121,9 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, lang = "en
               style={{ padding: "2px 6px", fontSize: 11 }}
               title="Booklet Language"
             >
-              <option value="en">English</option>
-              <option value="bn">বাংলা (Bengali)</option>
-              <option value="hi">हिन्दी (Hindi)</option>
+              <option value="en">EN</option>
+              <option value="bn">বাংলা</option>
+              <option value="hi">हिन्दी</option>
             </select>
             <button
               className={`btn btn-sm ${preset === "quick" ? "btn-active" : ""}`}
@@ -278,7 +278,7 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, lang = "en
                       <td className="mono">{pl.dms}</td>
                       <td>{pl.nakshatra_name} P{pl.pada}</td>
                       <td>{pl.house}</td>
-                      <td>{pl.dignity}</td>
+                      <td>{localizeDignity(pl.dignity, printLang)}</td>
                       <td>{pl.karaka}</td>
                     </tr>
                   ))}
@@ -473,9 +473,15 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, lang = "en
                     : "Vedic Numerology & Lo Shu Summary"}
               </h4>
               <div style={{ fontSize: 11.5, color: "#333", marginBottom: 4 }}>
-                <strong>Mulank:</strong> {numerology.mulank} ({numerology.rulerPlanet}) · <strong>Bhagyank:</strong>{" "}
-                {numerology.bhagyank} · <strong>Name #:</strong> {numerology.nameNumber} ({numerology.nameCompound}) ·{" "}
-                <strong>Lucky Days:</strong> {numerology.luckyDays} · <strong>Lucky Colors:</strong>{" "}
+                <strong>{printLang === "bn" ? "মূলাঙ্ক" : printLang === "hi" ? "मूलांक" : "Mulank"}:</strong>{" "}
+                {numerology.mulank} ({localizePlanet(numerology.rulerPlanet, printLang)}) ·{" "}
+                <strong>{printLang === "bn" ? "ভাগ্যাঙ্ক" : printLang === "hi" ? "भाग्यांक" : "Bhagyank"}:</strong>{" "}
+                {numerology.bhagyank} ·{" "}
+                <strong>{printLang === "bn" ? "নামাঙ্ক" : printLang === "hi" ? "नामांक" : "Name #"}:</strong>{" "}
+                {numerology.nameNumber} ({numerology.nameCompound}) ·{" "}
+                <strong>{printLang === "bn" ? "শুভ দিন" : printLang === "hi" ? "शुभ दिन" : "Lucky Days"}:</strong>{" "}
+                {numerology.luckyDays} ·{" "}
+                <strong>{printLang === "bn" ? "শুভ রং" : printLang === "hi" ? "शुभ रंग" : "Lucky Colors"}:</strong>{" "}
                 {numerology.luckyColors}
               </div>
               <div style={{ fontSize: 11, color: "#444" }}>{numerology.summary}</div>
