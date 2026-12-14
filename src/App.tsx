@@ -82,7 +82,7 @@ type TabKey =
   | "lalkitab"
   | "matching";
 
-const READER_TABS: TabKey[] = ["today", "predictions", "character", "basics", "matching"];
+const READER_TABS: TabKey[] = ["today", "predictions", "character", "basics"];
 
 function shiftBirthSeconds(b: BirthData, deltaSec: number): BirthData {
   const dt = new Date(Date.UTC(b.year, b.month - 1, b.day, b.hour, b.minute, b.second));
@@ -472,15 +472,15 @@ export const App: React.FC = () => {
             <button className={`nav-tab ${activeTab === "lalkitab" ? "active" : ""}`} onClick={() => setActiveTab("lalkitab")}>
               <FileText size={14} /> Lal Kitab &amp; Prashna
             </button>
+            <button className={`nav-tab ${activeTab === "matching" ? "active" : ""}`} onClick={() => setActiveTab("matching")}>
+              <Heart size={14} /> {t.matching}
+            </button>
           </>
         )}
-        <button className={`nav-tab ${activeTab === "matching" ? "active" : ""}`} onClick={() => setActiveTab("matching")}>
-          <Heart size={14} /> {t.matching}
-        </button>
 
         <div className="nav-spacer" />
 
-        <div className="style-switcher" title="Switch Plain-English Reader Mode (5 tabs) vs Full Jyotish Pro Mode (11 tabs)" style={{ marginRight: 6 }}>
+        <div className="style-switcher" title="Switch Plain-English Reader Mode (4 tabs) vs Full Jyotish Pro Mode (12 tabs)" style={{ marginRight: 6 }}>
           <button
             className={readerMode === "reader" ? "active" : ""}
             onClick={() => {
@@ -573,10 +573,6 @@ export const App: React.FC = () => {
           <Compass size={18} />
           <span>{t.kundli}</span>
         </button>
-        <button className={activeTab === "matching" ? "active" : ""} onClick={() => setActiveTab("matching")}>
-          <Heart size={18} />
-          <span>{t.matching}</span>
-        </button>
         <button
           className={showMobileProSheet || !READER_TABS.includes(activeTab) ? "active" : ""}
           onClick={() => setShowMobileProSheet((v) => !v)}
@@ -617,6 +613,7 @@ export const App: React.FC = () => {
                   ["kp", "KP System"],
                   ["jaimini", "Jaimini & Upagrahas"],
                   ["lalkitab", "Lal Kitab & Prashna"],
+                  ["matching", "Kundli Matching"],
                 ] as [TabKey, string][]
               ).map(([key, label]) => (
                 <button
