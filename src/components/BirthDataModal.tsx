@@ -9,6 +9,7 @@ interface Props {
   onClose: () => void;
   onApply: (data: BirthData, saveToLibrary: boolean) => void;
   onDeleteSaved: (index: number) => void;
+  onImportLibrary?: (charts: BirthData[]) => void;
 }
 
 export const BirthDataModal: React.FC<Props> = ({
@@ -17,9 +18,36 @@ export const BirthDataModal: React.FC<Props> = ({
   onClose,
   onApply,
   onDeleteSaved,
+  onImportLibrary,
 }) => {
   const [form, setForm] = useState<BirthData>(initial);
   const [jhdError, setJhdError] = useState<string | null>(null);
+
+  const handleExportLibraryJson = () => {
+    const blob = new Blob([JSON.stringify(savedCharts, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `upkar-clients-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportLibraryJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !onImportLibrary) return;
+    setJhdError(null);
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!Array.isArray(parsed)) throw new Error("Expected JSON array of charts");
+      const valid = parsed.filter((c) => c && typeof c.name === "string" && typeof c.year === "number");
+      if (valid.length === 0) throw new Error("No valid charts found in JSON");
+      onImportLibrary(valid);
+    } catch (err) {
+      setJhdError(`Backup import failed: ${String(err)}`);
+    }
+  };
 
   const handleJhdUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -69,10 +97,23 @@ export const BirthDataModal: React.FC<Props> = ({
       <div className="modal-box" onClick={(e) => e.stopPropagation()}>
         <div className="card-header">
           <span>Birth Data &amp; Chart Preferences</span>
-          <label className="btn btn-sm" style={{ cursor: "pointer" }}>
-            Import .jhd (JHora)
-            <input type="file" accept=".jhd,.txt" onChange={handleJhdUpload} style={{ display: "none" }} />
-          </label>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {savedCharts.length > 0 && (
+              <button className="btn btn-sm" onClick={handleExportLibraryJson} title="Backup saved client charts as JSON">
+                Backup JSON
+              </button>
+            )}
+            {onImportLibrary && (
+              <label className="btn btn-sm" style={{ cursor: "pointer" }} title="Restore client charts from JSON backup">
+                Restore JSON
+                <input type="file" accept=".json" onChange={handleImportLibraryJson} style={{ display: "none" }} />
+              </label>
+            )}
+            <label className="btn btn-sm" style={{ cursor: "pointer" }}>
+              Import .jhd (JHora)
+              <input type="file" accept=".jhd,.txt" onChange={handleJhdUpload} style={{ display: "none" }} />
+            </label>
+          </div>
         </div>
 
         <div className="modal-body">

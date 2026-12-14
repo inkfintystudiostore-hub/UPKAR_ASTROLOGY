@@ -8,6 +8,7 @@ import { buildLifeReports, computeRemedies, scanDoshas } from "../utils/lifeInsi
 import { computeNumerology } from "../utils/numerology";
 import { build12HousePhaladesh } from "../utils/phaladesh";
 import { localizeDignity, localizePlanet, localizeRashi, PRINT_STRINGS, type AppLang } from "../utils/i18n";
+import { buildClientDigestWhatsAppUrl } from "../utils/whatsapp";
 
 interface Props {
   data: ChartCalculationResponse;
@@ -143,6 +144,16 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, lang = "en
             >
               Pro Astrologer
             </button>
+            <a
+              href={buildClientDigestWhatsAppUrl(data, printLang)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-sm"
+              style={{ textDecoration: "none" }}
+              title="Send formatted summary via WhatsApp"
+            >
+              WhatsApp Digest
+            </a>
             <button className="btn btn-sm btn-primary" onClick={() => window.print()}>
               Print / Save as PDF
             </button>

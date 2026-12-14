@@ -114,6 +114,7 @@ export const App: React.FC = () => {
   const [showBirthModal, setShowBirthModal] = useState(false);
   const [showBtrModal, setShowBtrModal] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [showMobileProSheet, setShowMobileProSheet] = useState(false);
   const [showRectBar, setShowRectBar] = useState(false);
   const [showProMenu, setShowProMenu] = useState(false);
   const calcSeqRef = useRef(0);
@@ -576,7 +577,82 @@ export const App: React.FC = () => {
           <Heart size={18} />
           <span>{t.matching}</span>
         </button>
+        <button
+          className={showMobileProSheet || !READER_TABS.includes(activeTab) ? "active" : ""}
+          onClick={() => setShowMobileProSheet((v) => !v)}
+        >
+          <Sparkles size={18} />
+          <span>{t.pro}</span>
+        </button>
       </nav>
+
+      {/* Mobile Pro Drawer Sheet (< 768px) */}
+      {showMobileProSheet && (
+        <div
+          className="modal-backdrop"
+          style={{ alignItems: "flex-end", padding: 0 }}
+          onClick={() => setShowMobileProSheet(false)}
+        >
+          <div
+            className="modal-box"
+            style={{ width: "100%", maxWidth: "100%", borderRadius: "14px 14px 0 0", margin: 0 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="card-header">
+              <span>Jyotish Pro Modules &amp; Tools</span>
+              <button className="btn btn-sm" onClick={() => setShowMobileProSheet(false)}>
+                Close
+              </button>
+            </div>
+            <div
+              className="modal-body"
+              style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, paddingBottom: 20 }}
+            >
+              {(
+                [
+                  ["vargas", "Vargas (D1–D60)"],
+                  ["dashas", "7 Dasha Systems"],
+                  ["strengths", "Strengths & PAV"],
+                  ["transits", "Transits & Almanac"],
+                  ["kp", "KP System"],
+                  ["jaimini", "Jaimini & Upagrahas"],
+                  ["lalkitab", "Lal Kitab & Prashna"],
+                ] as [TabKey, string][]
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  className={`btn ${activeTab === key ? "btn-primary" : ""}`}
+                  onClick={() => {
+                    setReaderMode("astrologer");
+                    setActiveTab(key);
+                    setShowMobileProSheet(false);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+              <button
+                className="btn"
+                onClick={() => {
+                  setShowMobileProSheet(false);
+                  setShowBtrModal(true);
+                }}
+              >
+                Guided BTR Scan
+              </button>
+              <button
+                className="btn"
+                onClick={() => {
+                  setShowMobileProSheet(false);
+                  setShowPrintModal(true);
+                }}
+              >
+                Print Booklet (PDF)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Status Bar */}
       <footer className="statusbar">
@@ -598,6 +674,23 @@ export const App: React.FC = () => {
           onClose={() => setShowBirthModal(false)}
           onApply={handleApplyBirth}
           onDeleteSaved={handleDeleteSaved}
+          onImportLibrary={(incoming) => {
+            setSavedCharts((prev) => {
+              const merged = [...prev];
+              for (const item of incoming) {
+                if (!merged.some((x) => x.name === item.name && x.year === item.year && x.month === item.month && x.day === item.day)) {
+                  merged.push(item);
+                  saveDiskChart(item).catch(() => {});
+                }
+              }
+              try {
+                localStorage.setItem("upkar_saved_charts", JSON.stringify(merged));
+              } catch {
+                // ignore
+              }
+              return merged;
+            });
+          }}
         />
       )}
 

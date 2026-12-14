@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { calculateTransits, calculateVarshaphala } from "../../services/api";
+import { calculatePredictions, calculateTransits, calculateVarshaphala } from "../../services/api";
 import type {
   BirthData,
+  CalendarDayScore,
   ChartStyle,
   DivisionalChart,
   TransitAndMuhurtaResponse,
@@ -9,15 +10,35 @@ import type {
 } from "../../types/jyotish";
 import { ChartView } from "../charts/ChartView";
 
+function vratLabelForTithi(tithi: string): string | null {
+  if (tithi.includes("Ekadashi")) return "Ekadashi Vrat";
+  if (tithi.includes("Purnima")) return "Purnima";
+  if (tithi.includes("Amavasya")) return "Amavasya";
+  if (tithi.includes("Trayodashi")) return "Pradosh Vrat";
+  if (tithi.includes("Chaturdashi") && tithi.includes("Krishna")) return "Masik Shivaratri";
+  if (tithi.includes("Chaturthi")) return tithi.includes("Krishna") ? "Sankashti Chaturthi" : "Vinayaka Chaturthi";
+  if (tithi.includes("Ashtami")) return "Ashtami";
+  return null;
+}
+
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
 interface Props {
   birth: BirthData;
   chartStyle: ChartStyle;
 }
 
 export const TransitsTab: React.FC<Props> = ({ birth, chartStyle }) => {
-  const [sub, setSub] = useState<"gochara" | "muhurta" | "tajaka">("gochara");
+  const [sub, setSub] = useState<"gochara" | "muhurta" | "tajaka" | "almanac">("gochara");
 
   const now = new Date();
+  const [almYear, setAlmYear] = useState(now.getFullYear());
+  const [almMonth, setAlmMonth] = useState(now.getMonth() + 1);
+  const [almanacDays, setAlmanacDays] = useState<CalendarDayScore[]>([]);
+  const [almLoading, setAlmLoading] = useState(false);
   const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const [tDate, setTDate] = useState(localToday);
   const [tTime, setTTime] = useState(
@@ -74,11 +95,26 @@ export const TransitsTab: React.FC<Props> = ({ birth, chartStyle }) => {
     loadTransits();
   }, [birth]);
 
+  const loadAlmanac = async (yr: number, mo: number) => {
+    setAlmLoading(true);
+    setErr(null);
+    try {
+      const res = await calculatePredictions(birth, yr, mo, 15);
+      setAlmanacDays(res.month_calendar || []);
+    } catch (e) {
+      setErr(String(e));
+    } finally {
+      setAlmLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (sub === "tajaka") {
       loadVarshaphala(targetYear);
+    } else if (sub === "almanac") {
+      loadAlmanac(almYear, almMonth);
     }
-  }, [sub, birth, targetYear]);
+  }, [sub, birth, targetYear, almYear, almMonth]);
 
   const transitChart: DivisionalChart | null = transitData
     ? {
@@ -134,9 +170,40 @@ export const TransitsTab: React.FC<Props> = ({ birth, chartStyle }) => {
           >
             Tajaka (Varshaphala / Solar Return)
           </button>
+          <button
+            className={`btn btn-sm ${sub === "almanac" ? "btn-active" : ""}`}
+            onClick={() => setSub("almanac")}
+          >
+            Monthly Almanac (Vrat &amp; Ekadashi)
+          </button>
         </div>
 
-        {sub !== "tajaka" ? (
+        {sub === "almanac" ? (
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <select value={almMonth} onChange={(e) => setAlmMonth(Number(e.target.value))}>
+              {MONTH_NAMES.map((m, idx) => (
+                <option key={m} value={idx + 1}>
+                  {m}
+                </option>
+              ))}
+            </select>
+            <input
+              type="number"
+              value={almYear}
+              min={1900}
+              max={2150}
+              onChange={(e) => setAlmYear(Number(e.target.value) || now.getFullYear())}
+              style={{ width: 80 }}
+            />
+            <button
+              className="btn btn-sm btn-primary"
+              onClick={() => loadAlmanac(almYear, almMonth)}
+              disabled={almLoading}
+            >
+              {almLoading ? "Loading..." : "Refresh"}
+            </button>
+          </div>
+        ) : sub !== "tajaka" ? (
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <input type="date" value={tDate} onChange={(e) => setTDate(e.target.value)} />
             <input type="time" value={tTime} onChange={(e) => setTTime(e.target.value)} />
@@ -479,6 +546,75 @@ export const TransitsTab: React.FC<Props> = ({ birth, chartStyle }) => {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {sub === "almanac" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div className="card">
+            <div className="card-header">
+              <span>
+                Vrat, Ekadashi &amp; Auspicious Days — {MONTH_NAMES[almMonth - 1]} {almYear}
+              </span>
+              <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 400 }}>
+                Personalized with your Tara Bala, Chandrashtama &amp; daily score
+              </span>
+            </div>
+            <div className="card-body" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {almanacDays
+                .map((d) => ({ ...d, vrat: vratLabelForTithi(d.tithi) }))
+                .filter((d) => d.vrat)
+                .map((d) => (
+                  <span key={d.date} className="badge badge-accent" style={{ fontSize: 11.5 }}>
+                    {d.date.slice(5)} ({d.weekday.slice(0, 3)}) — {d.vrat}
+                  </span>
+                ))}
+            </div>
+          </div>
+
+          <div className="card">
+            <div style={{ overflowX: "auto" }}>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Day</th>
+                    <th>Tithi</th>
+                    <th>Vrat / Festival</th>
+                    <th>Tara Bala</th>
+                    <th>Score</th>
+                    <th>Best For</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {almanacDays.map((d) => {
+                    const vrat = vratLabelForTithi(d.tithi);
+                    return (
+                      <tr key={d.date} style={{ background: vrat ? "var(--bg-surface-2)" : undefined }}>
+                        <td className="mono" style={{ fontWeight: 700 }}>{d.date}</td>
+                        <td>{d.weekday.slice(0, 3)}</td>
+                        <td>{d.tithi}</td>
+                        <td>
+                          {vrat ? <span className="badge badge-accent">{vrat}</span> : <span style={{ color: "var(--text-muted)" }}>—</span>}
+                        </td>
+                        <td>
+                          {d.chandrashtama ? (
+                            <span className="badge badge-debilitated">Chandrashtama</span>
+                          ) : (
+                            d.tara_name
+                          )}
+                        </td>
+                        <td className="mono" style={{ fontWeight: 700, color: d.score >= 70 ? "var(--success)" : d.score <= 45 ? "var(--danger)" : undefined }}>
+                          {d.score}
+                        </td>
+                        <td style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>{d.best_for}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
