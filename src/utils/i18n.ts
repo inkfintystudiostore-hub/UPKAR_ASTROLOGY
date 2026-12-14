@@ -62,6 +62,8 @@ export const UI_STRINGS: Record<
     tools: string;
     reader: string;
     pro: string;
+    viewUpkar: string;
+    viewAryabhatt: string;
     shareCard: string;
     exportIcs: string;
     todayBrief: string;
@@ -83,6 +85,8 @@ export const UI_STRINGS: Record<
     tools: "Tools",
     reader: "Reader",
     pro: "Jyotish Pro",
+    viewUpkar: "Upkar",
+    viewAryabhatt: "Aryabhatt",
     shareCard: "Share Cosmic Card (PNG)",
     exportIcs: "Export Calendar (.ics)",
     todayBrief: "Today's Cosmic Brief",
@@ -103,6 +107,8 @@ export const UI_STRINGS: Record<
     tools: "টুলস",
     reader: "সাধারণ",
     pro: "জ্যোতিষ প্রো",
+    viewUpkar: "উপকার",
+    viewAryabhatt: "আর্যভট্ট",
     shareCard: "কসমিক কার্ড ডাউনলোড (PNG)",
     exportIcs: "ক্যালেন্ডার (.ics)",
     todayBrief: "আজকের জ্যোতিষ বার্তা",
@@ -123,6 +129,8 @@ export const UI_STRINGS: Record<
     tools: "टूल्स",
     reader: "रीडर",
     pro: "ज्योतिष प्रो",
+    viewUpkar: "उपकार",
+    viewAryabhatt: "आर्यभट्ट",
     shareCard: "कॉस्मिक कार्ड सेव करें (PNG)",
     exportIcs: "कैलेंडर (.ics)",
     todayBrief: "आज का ज्योतिष संदेश",

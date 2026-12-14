@@ -31,8 +31,9 @@ import {
   listDiskCharts,
   saveDiskChart,
 } from "./services/api";
-import type { BirthData, ChartCalculationResponse, ChartStyle, ReaderMode } from "./types/jyotish";
+import type { BirthData, ChartCalculationResponse, ChartStyle, ReaderMode, UiView } from "./types/jyotish";
 import { OpeningIntake } from "./components/OpeningIntake";
+import { AryabhattWorkspace } from "./components/aryabhatt/AryabhattWorkspace";
 import { BirthDataModal } from "./components/BirthDataModal";
 import { BtrModal } from "./components/BtrModal";
 import { CuriosityGate } from "./components/CuriosityGate";
@@ -114,6 +115,9 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>("today");
   const [chartStyle, setChartStyle] = useState<ChartStyle>("north");
   const [readerMode, setReaderMode] = useState<ReaderMode>("reader");
+  const [uiView, setUiView] = useState<UiView>(() =>
+    localStorage.getItem("upkar_ui_view") === "aryabhatt" ? "aryabhatt" : "upkar"
+  );
   const [lang, setLang] = useState<AppLang>("en");
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const t = UI_STRINGS[lang];
@@ -134,6 +138,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem("upkar_ui_view", uiView);
+  }, [uiView]);
 
   useEffect(() => {
     listDiskCharts()
@@ -259,6 +267,8 @@ export const App: React.FC = () => {
         initial={birth}
         savedCharts={savedCharts}
         theme={theme}
+        uiView={uiView}
+        onChangeUiView={setUiView}
         onToggleTheme={() => setTheme(theme === "light" ? "dark" : "light")}
         onSubmit={handleApplyBirth}
         onQuickPrashna={handlePrashnaNow}
@@ -292,6 +302,20 @@ export const App: React.FC = () => {
         </div>
 
         <div className="topbar-actions">
+          <div className="view-mode-pill" title="Switch Visual Interface: Upkar Modern vs Aryabhatt Classic">
+            <button
+              className={uiView === "upkar" ? "active" : ""}
+              onClick={() => setUiView("upkar")}
+            >
+              {t.viewUpkar}
+            </button>
+            <button
+              className={uiView === "aryabhatt" ? "active" : ""}
+              onClick={() => setUiView("aryabhatt")}
+            >
+              {t.viewAryabhatt}
+            </button>
+          </div>
           <button
             className="btn btn-topbar"
             onClick={() => setScreen("intake")}
@@ -463,8 +487,9 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Main Navigation Tabs — 5 Focused Tabs in Reader Mode, All 11 in Jyotish Pro Mode */}
-      <nav className="nav-tabs">
+      {/* Main Navigation Tabs — Upkar Mode Only (Aryabhatt has its own Patrika Page Bar) */}
+      {uiView === "upkar" && (
+        <nav className="nav-tabs">
         <button className={`nav-tab ${activeTab === "today" ? "active" : ""}`} onClick={() => setActiveTab("today")}>
           <Home size={14} /> {t.today}
         </button>
@@ -533,14 +558,15 @@ export const App: React.FC = () => {
           <button className={chartStyle === "east" ? "active" : ""} onClick={() => setChartStyle("east")}>
             East
           </button>
-          <button className={chartStyle === "western" ? "active" : ""} onClick={() => setChartStyle("western")}>
-            Western
-          </button>
-        </div>
-      </nav>
+            <button className={chartStyle === "western" ? "active" : ""} onClick={() => setChartStyle("western")}>
+              Western
+            </button>
+          </div>
+        </nav>
+      )}
 
       {/* Main Workspace */}
-      <main className="main-content">
+      <main className={uiView === "aryabhatt" ? "main-content arya-main" : "main-content"}>
         {error && (
           <div className="card" style={{ marginBottom: 12, borderColor: "var(--danger)" }}>
             <div className="card-body" style={{ color: "var(--danger)" }}>
@@ -557,7 +583,16 @@ export const App: React.FC = () => {
             Computing Swiss Ephemeris positions, Vargas, Dashas, KP, Jaimini &amp; Ashtakavarga
           </div>
         ) : (
-          chartData && (
+          chartData &&
+          (uiView === "aryabhatt" ? (
+            <AryabhattWorkspace
+              data={chartData}
+              birth={birth}
+              lang={lang}
+              onUpdateBirth={(next) => setBirth(next)}
+              onSwitchToUpkar={() => setUiView("upkar")}
+            />
+          ) : (
             <>
               {activeTab === "today" && (
                 <>
@@ -647,11 +682,12 @@ export const App: React.FC = () => {
                 <MatchingTab primaryBirth={birth} savedCharts={savedCharts} chartStyle={chartStyle} />
               )}
             </>
-          )
+          ))
         )}
       </main>
 
       {/* Mobile Bottom Navigation (< 768px) */}
+      {uiView === "upkar" && (
       <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
         <button className={activeTab === "today" ? "active" : ""} onClick={() => setActiveTab("today")}>
           <Home size={18} />
@@ -677,6 +713,7 @@ export const App: React.FC = () => {
           <span>{t.pro}</span>
         </button>
       </nav>
+      )}
 
       {/* Mobile Pro Drawer Sheet (< 768px) */}
       {showMobileProSheet && (

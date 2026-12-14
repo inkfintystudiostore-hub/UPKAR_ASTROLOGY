@@ -1,5 +1,6 @@
 export type ChartStyle = "north" | "south" | "east" | "western";
 export type ReaderMode = "reader" | "astrologer";
+export type UiView = "upkar" | "aryabhatt";
 
 export type AyanamshaType =
   | "Lahiri"

@@ -1,4 +1,4 @@
-const CACHE_NAME = "upkar-astrology-v5";
+const CACHE_NAME = "upkar-astrology-v6";
 const CORE_ASSETS = ["/", "/index.html", "/manifest.json", "/jyotish.wasm?v=5", "/brand/lotus.png"];
 
 self.addEventListener("install", (event) => {

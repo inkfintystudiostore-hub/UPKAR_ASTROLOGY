@@ -10,7 +10,7 @@ import {
   Upload,
 } from "lucide-react";
 import { importJhdFile } from "../services/api";
-import type { AyanamshaType, BirthData } from "../types/jyotish";
+import type { AyanamshaType, BirthData, UiView } from "../types/jyotish";
 import { normalizeBirthData } from "../utils/birthSync";
 import { DateTimeFields } from "./DateTimeFields";
 import { LocationPicker } from "./LocationPicker";
@@ -19,6 +19,8 @@ interface Props {
   initial: BirthData;
   savedCharts: BirthData[];
   theme: "light" | "dark";
+  uiView?: UiView;
+  onChangeUiView?: (v: UiView) => void;
   onToggleTheme: () => void;
   onSubmit: (data: BirthData, saveToLibrary: boolean) => void;
   onQuickPrashna: () => void;
@@ -28,6 +30,8 @@ export const OpeningIntake: React.FC<Props> = ({
   initial,
   savedCharts,
   theme,
+  uiView = "upkar",
+  onChangeUiView,
   onToggleTheme,
   onSubmit,
   onQuickPrashna,
@@ -248,8 +252,10 @@ export const OpeningIntake: React.FC<Props> = ({
             <div
               style={{
                 display: "flex",
+                flexWrap: "wrap",
                 alignItems: "center",
                 justifyContent: "space-between",
+                gap: 8,
                 marginBottom: 12,
                 fontSize: 12.5,
                 color: "var(--text-secondary)",
@@ -263,6 +269,28 @@ export const OpeningIntake: React.FC<Props> = ({
                 />
                 Save person to local chart library
               </label>
+
+              {onChangeUiView && (
+                <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ fontSize: 11.5, fontWeight: 600 }}>Interface:</span>
+                  <div className="style-switcher" title="Choose Upkar Modern or Aryabhatt Classic Patrika interface">
+                    <button
+                      type="button"
+                      className={uiView === "upkar" ? "active" : ""}
+                      onClick={() => onChangeUiView("upkar")}
+                    >
+                      Upkar Modern
+                    </button>
+                    <button
+                      type="button"
+                      className={uiView === "aryabhatt" ? "active" : ""}
+                      onClick={() => onChangeUiView("aryabhatt")}
+                    >
+                      Aryabhatt Classic
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <button type="submit" className="intake-cta">
