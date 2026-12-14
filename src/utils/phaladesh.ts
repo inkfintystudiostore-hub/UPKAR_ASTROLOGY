@@ -1,5 +1,6 @@
 import type { ChartCalculationResponse, PlanetPosition } from "../types/jyotish";
 import { localizeDignity, localizeHouseOrdinal, localizePlanet, localizeRashi, type AppLang } from "./i18n";
+import { getSavThresholds } from "./lifeInsights";
 
 export type FunctionalRole =
   | "Yogakaraka"
@@ -149,6 +150,7 @@ export function build12HousePhaladesh(data: ChartCalculationResponse, lang: AppL
     const lordP = data.planets.find((p) => p.name === lordEn);
     const bb = data.bhava_bala?.find((b) => b.house === h);
     const sav = data.ashtakavarga.sav[rashiIdx] ?? 28;
+    const savTh = getSavThresholds(data.ashtakavarga.sav_total);
     const occupants = data.planets.filter((p) => p.house === h);
     const occNames = occupants
       .map((o) => {
@@ -160,8 +162,8 @@ export function build12HousePhaladesh(data: ChartCalculationResponse, lang: AppL
       .join(", ");
     const lordRole = classifyFunctionalRole(data.lagna.rashi, lordEn);
     const lordMods = lordP ? planetModifierSummary(lordP, data) : "";
-    const strong = (bb && bb.rank <= 4) || sav >= 30;
-    const gentle = (bb && bb.rank >= 9) || sav <= 24;
+    const strong = (bb && bb.rank <= 4) || sav >= savTh.high;
+    const gentle = (bb && bb.rank >= 9) || sav <= savTh.low;
 
     let text = "";
     const lordDigLoc = lordP ? localizeDignity(lordP.dignity, lang) : "";
@@ -241,7 +243,7 @@ export function buildClassicalRemediesAndGuardrails(
     lang === "hi"
       ? `जन्म नक्षत्र ${moon.nakshatra_name} (चरण ${moon.pada}${avk ? `, नामाक्षर "${avk.namakshar}", ${avk.gana} गण, ${avk.nadi} नाड़ी` : ""}) मन की मूल प्रकृति दर्शाता है। लग्नेश ${localizePlanet(lagnaLordName, "hi")} ${lagnaLord ? `${lagnaLord.house}वें भाव (${localizeDignity(lagnaLord.dignity, "hi")})` : ""} में स्थित होकर जीवन-दिशा को नियंत्रित करते हैं।`
       : lang === "bn"
-        ? `জন্ম নক্ষত্র ${moon.nakshatra_name} (পাদ ${moon.pada}${avk ? `, নামাक्षर "${avk.namakshar}", ${avk.gana} গণ, ${avk.nadi} নাড়ী` : ""}) মনের মূল প্রবৃত্তি প্রকাশ করে। লগ্নাধিপতি ${localizePlanet(lagnaLordName, "bn")} ${lagnaLord ? `${lagnaLord.house}ম ভাবে (${localizeDignity(lagnaLord.dignity, "bn")})` : ""} অবস্থান করে জীবন-দিশা নির্ধারণ করেন।`
+        ? `জন্ম নক্ষত্র ${moon.nakshatra_name} (পাদ ${moon.pada}${avk ? `, নামাক্ষর "${avk.namakshar}", ${avk.gana} গণ, ${avk.nadi} নাড়ী` : ""}) মনের মূল প্রবৃত্তি প্রকাশ করে। লগ্নাধিপতি ${localizePlanet(lagnaLordName, "bn")} ${lagnaLord ? `${lagnaLord.house}ম ভাবে (${localizeDignity(lagnaLord.dignity, "bn")})` : ""} অবস্থান করে জীবন-দিশা নির্ধারণ করেন।`
         : `Janma Nakshatra ${moon.nakshatra_name} Pada ${moon.pada}${avk ? ` (Namakshar "${avk.namakshar}", ${avk.gana} Gana, ${avk.yoni}, ${avk.nadi} Nadi)` : ""} anchors emotional temperament. Lagna Lord ${lagnaLordName}${lagnaLord ? ` in House ${lagnaLord.house} (${lagnaLord.dignity}${lagnaLord.vargottama ? ", Vargottama" : ""})` : ""} steers overall vitality and life direction.`;
 
   // 2. Active Dasha × Shadbala × Avastha synthesis

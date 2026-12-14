@@ -68,7 +68,7 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
         &birth.sunrise_mode,
     );
 
-    let special_lagnas = ephemeris::compute_special_lagnas(
+    let special_lagnas = ephemeris::compute_special_lagnas_mode(
         &eph,
         &lagna,
         &planets,
@@ -78,6 +78,7 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
         birth.longitude,
         birth.altitude,
         sunrise_jd,
+        &birth.sunrise_mode,
     );
     let panchanga = ephemeris::compute_panchanga_with_masa_mode(
         jd_ut,
@@ -136,7 +137,7 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
         birth.horary_seed,
     )?;
     let jaimini = jaimini::compute_jaimini(&lagna, &planets);
-    let upagrahas = upagrahas::compute_upagrahas(
+    let upagrahas = upagrahas::compute_upagrahas_mode(
         &eph,
         jd_ut,
         birth.tz_offset,
@@ -146,6 +147,8 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
         sunset_jd,
         &lagna,
         &planets,
+        &birth.sunrise_mode,
+        !sayan && ephemeris::is_lahiri_ayanamsha(&birth.ayanamsha),
     );
 
     let active_dasha_chain = dashas::compute_active_5_level_chain(

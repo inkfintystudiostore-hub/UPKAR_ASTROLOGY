@@ -957,17 +957,34 @@ pub fn compute_dasha_sublevels(req: &DashaSublevelRequest) -> Result<DashaSublev
     let reading = if let (Some(b), Some(md), Some(ad)) = (&req.birth_data, &req.md_lord, &req.ad_lord) {
         let jd = birth_to_jd_ut(b);
         let eph = crate::ephemeris::make_ephemeris_for_jd(&b.ayanamsha, jd)?;
-        let (lagna, planets, _) =
+        let (lagna, mut planets, _) =
             crate::ephemeris::compute_positions(&eph, jd, b.latitude, b.longitude, &b.node_type)?;
-        let (sr, ss) = crate::ephemeris::compute_sunrise_sunset(
+        crate::ephemeris::apply_node_dignity(&mut planets, &b.node_dignity_mode);
+        let (sr, ss) = crate::ephemeris::compute_sunrise_sunset_mode(
             &eph,
             jd,
             b.tz_offset,
             b.latitude,
             b.longitude,
             b.altitude,
+            &b.sunrise_mode,
         );
-        let sb = crate::strengths::compute_shadbala(&lagna, &planets, jd, sr, ss);
+        let ay_offset = if crate::ephemeris::is_lahiri_ayanamsha(&b.ayanamsha) {
+            crate::ephemeris::aryabhatt_lahiri_ayanamsha_offset_deg(jd)
+        } else {
+            0.0
+        };
+        let mc_sid = eph
+            .houses_ex2(
+                jd,
+                swisseph::CalcFlags::SIDEREAL,
+                b.latitude,
+                b.longitude,
+                swisseph::HouseSystem::WholeSign,
+            )
+            .ok()
+            .map(|h| crate::constants::normalize_deg(h.ascmc.mc - ay_offset));
+        let sb = crate::strengths::compute_shadbala_with_mc(&lagna, &planets, jd, sr, ss, mc_sid);
         interpret_dasha_combo(md, ad, &req.pd_lord, &lagna, &planets, &sb)
     } else {
         format!("Sub-periods for {} Pratyantardasha.", req.pd_lord)
@@ -983,7 +1000,7 @@ fn build_rashi_dasha(
     order_and_years: &[(usize, f64)],
     direct_sub: bool,
 ) -> Vec<DashaPeriod> {
-    let target_end_jd = birth_jd + 100.0 * DAYS_PER_YEAR;
+    let target_end_jd = birth_jd + 105.0 * DAYS_PER_YEAR;
     let mut cursor = birth_jd;
     let mut mahas = Vec::new();
     let mut step = 0usize;
@@ -1069,7 +1086,7 @@ pub fn compute_all_dashas(
 
     let build_nak = |lords: &[(&str, f64)], start_idx: usize, bal: f64, total_yrs: f64| {
         if mode == "Calendar360" {
-            build_nakshatra_dasha_cal360(birth, birth_jd, now_jd, lords, start_idx, bal, total_yrs, 100.0)
+            build_nakshatra_dasha_cal360(birth, birth_jd, now_jd, lords, start_idx, bal, total_yrs, 105.0)
         } else {
             build_nakshatra_dasha_jd(
                 birth_jd,
@@ -1079,7 +1096,7 @@ pub fn compute_all_dashas(
                 start_idx,
                 bal,
                 total_yrs,
-                100.0,
+                105.0,
                 dpy,
             )
         }
@@ -1269,7 +1286,7 @@ fn build_kaalchakra_dasha(
     let jeeva = RASHI_NAMES[seq[8]].split(' ').next().unwrap_or("");
     let group_label = if is_savya { "Savya" } else { "Apasavya" };
 
-    let target_end_jd = birth_jd + 100.0 * DAYS_PER_YEAR;
+    let target_end_jd = birth_jd + 105.0 * DAYS_PER_YEAR;
     let mut cursor = birth_jd;
     let mut mahas = Vec::new();
     let mut step = 0usize;

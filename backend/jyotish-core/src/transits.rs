@@ -5,7 +5,7 @@ use crate::constants::*;
 use crate::dashas::compute_mudda_dasha;
 use crate::ephemeris::*;
 use crate::models::*;
-use crate::strengths::compute_ashtakavarga;
+use crate::strengths::compute_ashtakavarga_with_options;
 use crate::vargas::build_all_vargas;
 
 /// Classical Gochara favorable houses from natal Moon & their Vedha (obstruction) houses
@@ -44,7 +44,7 @@ pub fn compute_transit_and_muhurta(req: &TransitRequest) -> Result<TransitAndMuh
         &req.birth_data.node_type,
         sayan,
     )?;
-    let av = compute_ashtakavarga(&natal_lagna, &natal_planets);
+    let av = compute_ashtakavarga_with_options(&natal_lagna, &natal_planets, req.birth_data.sav_include_lagna);
     let natal_moon = &natal_planets[1];
 
     // Transit moment
@@ -53,8 +53,16 @@ pub fn compute_transit_and_muhurta(req: &TransitRequest) -> Result<TransitAndMuh
     let eph = make_ephemeris_for_jd(&req.birth_data.ayanamsha, t_jd)?;
     let (t_lagna, t_planets, ayanamsa) =
         compute_positions_mode(&eph, t_jd, req.latitude, req.longitude, &req.birth_data.node_type, sayan)?;
-    let (sr_jd, ss_jd) = compute_sunrise_sunset(&eph, t_jd, req.tz_offset, req.latitude, req.longitude, 0.0);
-    let panchanga = compute_panchanga(
+    let (sr_jd, ss_jd) = compute_sunrise_sunset_mode(
+        &eph,
+        t_jd,
+        req.tz_offset,
+        req.latitude,
+        req.longitude,
+        0.0,
+        &req.birth_data.sunrise_mode,
+    );
+    let panchanga = compute_panchanga_with_masa_mode(
         t_jd,
         req.tz_offset,
         sr_jd,
@@ -63,6 +71,7 @@ pub fn compute_transit_and_muhurta(req: &TransitRequest) -> Result<TransitAndMuh
         t_planets[1].longitude,
         ayanamsa,
         req.year,
+        &req.birth_data.masa_mode,
     );
 
     // Transit houses from natal Moon
@@ -320,13 +329,14 @@ pub fn compute_varshaphala(req: &VarshaphalaRequest) -> Result<VarshaphalaRespon
         jd += diff / speed;
     }
 
-    let (v_lagna, v_planets, _) = compute_positions(
+    let (v_lagna, mut v_planets, _) = compute_positions(
         &v_eph,
         jd,
         req.birth_data.latitude,
         req.birth_data.longitude,
         &req.birth_data.node_type,
     )?;
+    apply_node_dignity(&mut v_planets, &req.birth_data.node_dignity_mode);
 
     // Muntha: moves 1 sign per year from Natal Lagna
     let muntha_rashi = (natal_lagna.rashi + age as usize) % 12;
@@ -395,13 +405,14 @@ pub fn compute_varshaphala(req: &VarshaphalaRequest) -> Result<VarshaphalaRespon
     }
 
     // Varsheshwara (Lord of the Year): strongest among the 5 Panchadhikaris that aspects Varsha Lagna
-    let (sr_jd, ss_jd) = compute_sunrise_sunset(
-        &eph,
+    let (sr_jd, ss_jd) = compute_sunrise_sunset_mode(
+        &v_eph,
         jd,
         req.birth_data.tz_offset,
         req.birth_data.latitude,
         req.birth_data.longitude,
         req.birth_data.altitude,
+        &req.birth_data.sunrise_mode,
     );
     let is_day = jd >= sr_jd && jd <= ss_jd;
     // Classical Tajika Nilakanthi Tri-rashi Pati table by Varsha Lagna sign

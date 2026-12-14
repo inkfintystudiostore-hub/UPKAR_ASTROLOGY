@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Gem, Grid, MessageCircle, ShieldCheck, Sparkles, User } from "lucide-react";
 import type { ChartCalculationResponse } from "../../types/jyotish";
-import { buildLifeReports, computeRemedies, scanDoshas } from "../../utils/lifeInsights";
+import { buildLifeReports, computeRemedies, getSavThresholds, scanDoshas } from "../../utils/lifeInsights";
 import { computeNumerology } from "../../utils/numerology";
 import { build12HousePhaladesh, buildClassicalRemediesAndGuardrails } from "../../utils/phaladesh";
 import type { AppLang } from "../../utils/i18n";
@@ -36,6 +36,7 @@ export const ReportsTab: React.FC<Props> = ({ data, lang = "en" }) => {
   const phaladesh = useMemo(() => build12HousePhaladesh(data, lang), [data, lang]);
   const classicalSynthesis = useMemo(() => buildClassicalRemediesAndGuardrails(data, lang), [data, lang]);
 
+  const savTh = getSavThresholds(data.ashtakavarga.sav_total);
   const activeDoshaCount = doshas.filter((d) => d.status === "Active").length;
 
   return (
@@ -179,7 +180,7 @@ export const ReportsTab: React.FC<Props> = ({ data, lang = "en" }) => {
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 4 }}>
                     <strong style={{ fontSize: 12.5 }}>H{hp.house}: {hp.title}</strong>
-                    <span className={`badge ${hp.sav >= 30 ? "badge-exalted" : hp.sav <= 24 ? "badge-warn" : "badge-neutral"}`}>
+                    <span className={`badge ${hp.sav >= savTh.high ? "badge-exalted" : hp.sav <= savTh.low ? "badge-warn" : "badge-neutral"}`}>
                       SAV {hp.sav}{hp.bhavaRank ? ` · #${hp.bhavaRank}` : ""}
                     </span>
                   </div>

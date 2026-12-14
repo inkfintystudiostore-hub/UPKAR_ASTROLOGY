@@ -14,6 +14,35 @@ pub fn compute_upagrahas(
     lagna: &PlanetPosition,
     planets: &[PlanetPosition],
 ) -> Vec<UpagrahaEntry> {
+    compute_upagrahas_mode(
+        eph,
+        jd_ut,
+        tz_offset,
+        lat,
+        lon,
+        sunrise_jd,
+        sunset_jd,
+        lagna,
+        planets,
+        "CenterNoRefraction",
+        true,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn compute_upagrahas_mode(
+    eph: &Ephemeris,
+    jd_ut: f64,
+    tz_offset: f64,
+    lat: f64,
+    lon: f64,
+    sunrise_jd: f64,
+    sunset_jd: f64,
+    lagna: &PlanetPosition,
+    planets: &[PlanetPosition],
+    sunrise_mode: &str,
+    is_lahiri: bool,
+) -> Vec<UpagrahaEntry> {
     let sun_lon = planets[0].longitude;
     let moon_lon = planets[1].longitude;
     let rahu_lon = planets[7].longitude;
@@ -41,18 +70,41 @@ pub fn compute_upagrahas(
     let (base_jd, dur) = if is_day {
         (sunrise_jd, (sunset_jd - sunrise_jd).max(0.1))
     } else if jd_ut > sunset_jd {
-        let next_sr = crate::ephemeris::compute_sunrise_sunset(eph, jd_ut + 1.0, tz_offset, lat, lon, 0.0).0;
+        let next_sr = crate::ephemeris::compute_sunrise_sunset_mode(
+            eph,
+            jd_ut + 1.0,
+            tz_offset,
+            lat,
+            lon,
+            0.0,
+            sunrise_mode,
+        )
+        .0;
         (sunset_jd, (next_sr - sunset_jd).max(0.1))
     } else {
-        let prev_ss = crate::ephemeris::compute_sunrise_sunset(eph, jd_ut - 1.0, tz_offset, lat, lon, 0.0).1;
+        let prev_ss = crate::ephemeris::compute_sunrise_sunset_mode(
+            eph,
+            jd_ut - 1.0,
+            tz_offset,
+            lat,
+            lon,
+            0.0,
+            sunrise_mode,
+        )
+        .1;
         (prev_ss, (sunrise_jd - prev_ss).max(0.1))
     };
     let gulika_jd = base_jd + (seg_idx as f64) * (dur / 8.0);
     let mandi_jd = base_jd + (seg_idx as f64 + 0.5) * (dur / 8.0);
 
     let asc_at = |t_jd: f64| -> f64 {
+        let ay_off = if is_lahiri {
+            crate::ephemeris::aryabhatt_lahiri_ayanamsha_offset_deg(t_jd)
+        } else {
+            0.0
+        };
         eph.houses_ex2(t_jd, CalcFlags::SIDEREAL, lat, lon, HouseSystem::WholeSign)
-            .map(|h| normalize_deg(h.ascmc.ascendant))
+            .map(|h| normalize_deg(h.ascmc.ascendant - ay_off))
             .unwrap_or(lagna.longitude)
     };
     let gulika_lon = asc_at(gulika_jd);

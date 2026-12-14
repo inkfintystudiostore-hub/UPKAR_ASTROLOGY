@@ -5,8 +5,8 @@ use crate::constants::*;
 use crate::ephemeris::*;
 use crate::models::*;
 use crate::strengths::{
-    compute_ashtakavarga_with_options, compute_avasthas, compute_bhava_bala, compute_shadbala_with_mc,
-    compute_vimsopaka,
+    compute_ashtakavarga_with_options, compute_avasthas_full, compute_bhava_bala,
+    compute_shadbala_with_mc, compute_vimsopaka,
 };
 use crate::vargas::varga_rashi;
 
@@ -24,6 +24,40 @@ const VIM_LORDS: [(&str, f64); 9] = [
 
 const DEFAULT_DAYS_PER_YEAR: f64 = 365.2425;
 const SIDEREAL_YEAR_DAYS: f64 = 365.256363;
+
+/// Helper to fetch sidereal longitude with Aryabhatt Lahiri offset applied when active.
+fn sid_lon(
+    eph: &swisseph::Ephemeris,
+    jd: f64,
+    body: Body,
+    is_lahiri: bool,
+) -> Result<f64, String> {
+    let raw = eph
+        .calc_ut(jd, body, CalcFlags::SIDEREAL)
+        .map_err(|e| format!("Sidereal calc err ({body:?}): {e:?}"))?
+        .data[0];
+    let off = if is_lahiri {
+        aryabhatt_lahiri_ayanamsha_offset_deg(jd)
+    } else {
+        0.0
+    };
+    Ok(normalize_deg(raw - off))
+}
+
+/// Lookup active (Mahadasha, Antardasha) directly from precomputed DashaPeriod list (exact Calendar360 match).
+fn find_active_vim_md_ad(vim_mahas: &[DashaPeriod], jd: f64) -> Option<(String, String)> {
+    for md in vim_mahas {
+        if jd >= md.start_jd && jd < md.end_jd {
+            for ad in &md.sub_periods {
+                if jd >= ad.start_jd && jd < ad.end_jd {
+                    return Some((md.lord.clone(), ad.lord.clone()));
+                }
+            }
+            return Some((md.lord.clone(), md.lord.clone()));
+        }
+    }
+    None
+}
 
 /// Fast O(1) lookup of active (Mahadasha, Antardasha) at exact Julian Day UT (supports Calendar360 & JD modes)
 fn active_vimshottari_for_birth(
@@ -170,6 +204,8 @@ fn score_regular_planet(
     lagna_rashi: usize,
     planets: &[PlanetPosition],
     shadbala: &[ShadbalaEntry],
+    vimsopaka: &[VimsopakaEntry],
+    avasthas: &[PlanetAvasthaEntry],
 ) -> (i32, String) {
     let p = &planets[p_idx];
     let owned_houses: Vec<usize> = (0..12)
@@ -260,8 +296,7 @@ fn score_regular_planet(
     }
 
     // Vimsopaka Bala (16-varga backing) & Baladi/Deeptadi Avastha delivery capacity
-    let vims = compute_vimsopaka(planets);
-    if let Some(v) = vims.get(p_idx) {
+    if let Some(v) = vimsopaka.get(p_idx) {
         if v.shodashavarga >= 15.0 {
             score += 2;
         } else if v.shodashavarga >= 12.5 {
@@ -270,8 +305,7 @@ fn score_regular_planet(
             score -= 2;
         }
     }
-    let avas = compute_avasthas(planets);
-    if let Some(a) = avas.get(p_idx) {
+    if let Some(a) = avasthas.get(p_idx) {
         if a.baladi.starts_with("Yuva") {
             score += 1;
         } else if a.baladi.starts_with("Mrita") {
@@ -285,27 +319,26 @@ fn score_regular_planet(
     (score.clamp(-14, 22), role_tag)
 }
 
-/// Lagna-specific Parashara scoring for a dasha lord:
-/// combines Yogakaraka / Kendra-Trikona / Dusthana lordship, Kendradhipati Dosha,
-/// Neecha Bhanga, D9 Navamsha confirmation, Vargottama/Combustion, Shadbala,
-/// and Parashara node rules (conjunctions + aspects + dispositor + nakshatra lord).
-pub(crate) fn natal_dasha_lord_score(
+/// Cached variant of `natal_dasha_lord_score` reusing precomputed Vimsopaka & Avasthas.
+fn natal_dasha_lord_score_cached(
     lord: &str,
     lagna_rashi: usize,
     planets: &[PlanetPosition],
     shadbala: &[ShadbalaEntry],
+    vimsopaka: &[VimsopakaEntry],
+    avasthas: &[PlanetAvasthaEntry],
 ) -> (i32, String) {
     let Some(p_idx) = PLANET_NAMES.iter().position(|&n| n == lord) else {
         return (0, String::new());
     };
     if p_idx < 7 {
-        return score_regular_planet(p_idx, lagna_rashi, planets, shadbala);
+        return score_regular_planet(p_idx, lagna_rashi, planets, shadbala, vimsopaka, avasthas);
     }
 
     // Rahu/Ketu: Parashara hierarchy — conjunct planets, aspecting planets, sign dispositor, nakshatra lord
     let p = &planets[p_idx];
     let disp_idx = RASHI_LORD_IDX[p.rashi];
-    let (disp_sc, disp_tag) = score_regular_planet(disp_idx, lagna_rashi, planets, shadbala);
+    let (disp_sc, disp_tag) = score_regular_planet(disp_idx, lagna_rashi, planets, shadbala, vimsopaka, avasthas);
 
     let conjunct: Vec<usize> = (0..7)
         .filter(|&i| planets[i].rashi == p.rashi)
@@ -325,7 +358,7 @@ pub(crate) fn natal_dasha_lord_score(
     if !conjunct.is_empty() {
         let c_avg: f64 = conjunct
             .iter()
-            .map(|&i| score_regular_planet(i, lagna_rashi, planets, shadbala).0 as f64)
+            .map(|&i| score_regular_planet(i, lagna_rashi, planets, shadbala, vimsopaka, avasthas).0 as f64)
             .sum::<f64>()
             / conjunct.len() as f64;
         weighted_sum += c_avg * 0.45;
@@ -334,14 +367,14 @@ pub(crate) fn natal_dasha_lord_score(
     if !aspecting.is_empty() {
         let a_avg: f64 = aspecting
             .iter()
-            .map(|&i| score_regular_planet(i, lagna_rashi, planets, shadbala).0 as f64)
+            .map(|&i| score_regular_planet(i, lagna_rashi, planets, shadbala, vimsopaka, avasthas).0 as f64)
             .sum::<f64>()
             / aspecting.len() as f64;
         weighted_sum += a_avg * 0.20;
         weight_total += 0.20;
     }
     if let Some(nl) = nak_lord_idx {
-        let (nl_sc, _) = score_regular_planet(nl, lagna_rashi, planets, shadbala);
+        let (nl_sc, _) = score_regular_planet(nl, lagna_rashi, planets, shadbala, vimsopaka, avasthas);
         weighted_sum += nl_sc as f64 * 0.15;
         weight_total += 0.15;
     }
@@ -371,6 +404,21 @@ pub(crate) fn natal_dasha_lord_score(
     };
     let tag = format!("Node via {}{conj_note} ({disp_tag})", PLANET_NAMES[disp_idx]);
     (score.clamp(-14, 22), tag)
+}
+
+/// Lagna-specific Parashara scoring for a dasha lord:
+/// combines Yogakaraka / Kendra-Trikona / Dusthana lordship, Kendradhipati Dosha,
+/// Neecha Bhanga, D9 Navamsha confirmation, Vargottama/Combustion, Shadbala,
+/// and Parashara node rules (conjunctions + aspects + dispositor + nakshatra lord).
+pub(crate) fn natal_dasha_lord_score(
+    lord: &str,
+    lagna_rashi: usize,
+    planets: &[PlanetPosition],
+    shadbala: &[ShadbalaEntry],
+) -> (i32, String) {
+    let vims = compute_vimsopaka(planets);
+    let avas = compute_avasthas_full(planets.first().unwrap_or(&planets[0]), planets, 0.0, 0.0);
+    natal_dasha_lord_score_cached(lord, lagna_rashi, planets, shadbala, &vims, &avas)
 }
 
 /// Mutual angular relationship, Panchadha Maitri, and Kendra-Trikona Raja Yoga between MD and AD lords
@@ -462,6 +510,7 @@ fn compute_domain_scores(
     sade_sati: bool,
     sat_h_from_moon: usize,
 ) -> DomainScores {
+    let (sav_hi, sav_lo): (u16, u16) = if av.sav_total > 350 { (34, 28) } else { (30, 24) };
     let badhaka_h = badhaka_house(lagna_rashi);
     let score_domain = |primary_house: usize,
                         support_houses: &[usize],
@@ -545,9 +594,9 @@ fn compute_domain_scores(
                 }
             }
         }
-        if av.sav[house_rashi] >= 30 {
+        if av.sav[house_rashi] >= sav_hi {
             sc += 4;
-        } else if av.sav[house_rashi] <= 24 {
+        } else if av.sav[house_rashi] <= sav_lo {
             sc -= 4;
         }
 
@@ -676,24 +725,36 @@ fn chara_rashi_score(chara_label: &str, lagna_rashi: usize, planets: &[PlanetPos
 }
 
 /// Compute exact Solar Return JD (Sun sidereal longitude == natal Sun) and Varsha Lagna rashi
+/// using the target year's SE 1.50 Delta-T ephemeris and Aryabhatt Lahiri offset when active.
 fn compute_solar_return_lagna(
-    eph: &swisseph::Ephemeris,
+    natal_eph: &swisseph::Ephemeris,
+    ayanamsha: &str,
+    is_lahiri: bool,
     natal_jd: f64,
     natal_sun_lon: f64,
     natal_lagna_rashi: usize,
     age: i32,
     lat: f64,
     lon: f64,
-) -> (f64, usize) {
+) -> (f64, usize, Option<swisseph::Ephemeris>) {
     if age <= 0 {
-        return (natal_jd, natal_lagna_rashi);
+        return (natal_jd, natal_lagna_rashi, None);
     }
     let mut jd = natal_jd + age as f64 * SIDEREAL_YEAR_DAYS;
-    for _ in 0..6 {
+    let Ok(yr_eph) = make_ephemeris_for_jd(ayanamsha, jd) else {
+        return (jd, (natal_lagna_rashi + (age as usize * 3)) % 12, None);
+    };
+    let eph = &yr_eph;
+    for _ in 0..8 {
         let Ok(res) = eph.calc_ut(jd, Body::Sun, CalcFlags::SPEED | CalcFlags::SIDEREAL) else {
             break;
         };
-        let cur_lon = normalize_deg(res.data[0]);
+        let ay_off = if is_lahiri {
+            aryabhatt_lahiri_ayanamsha_offset_deg(jd)
+        } else {
+            0.0
+        };
+        let cur_lon = normalize_deg(res.data[0] - ay_off);
         let speed = res.data[3].max(0.9);
         let mut diff = natal_sun_lon - cur_lon;
         if diff > 180.0 {
@@ -707,11 +768,17 @@ fn compute_solar_return_lagna(
         }
         jd += diff / speed;
     }
+    let ay_off = if is_lahiri {
+        aryabhatt_lahiri_ayanamsha_offset_deg(jd)
+    } else {
+        0.0
+    };
     let v_lagna = eph
         .houses_ex(jd, CalcFlags::SIDEREAL, lat, lon, HouseSystem::WholeSign)
-        .map(|h| ((normalize_deg(h.ascmc.ascendant) / 30.0).floor() as usize) % 12)
+        .map(|h| ((normalize_deg(h.ascmc.ascendant - ay_off) / 30.0).floor() as usize) % 12)
         .unwrap_or((natal_lagna_rashi + (age as usize * 3)) % 12);
-    (jd, v_lagna)
+    let _ = natal_eph;
+    (jd, v_lagna, Some(yr_eph))
 }
 
 /// Check classical Gochara Vedha (obstruction) for Jupiter (4) or Saturn (6).
@@ -769,12 +836,14 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
             }
         });
     let natal_jd = birth_to_jd_ut(b);
+    let is_lahiri = is_lahiri_ayanamsha(&b.ayanamsha);
     let eph = make_ephemeris_for_jd(&b.ayanamsha, natal_jd)?;
-    let (natal_lagna, natal_planets, _) =
+    let (natal_lagna, mut natal_planets, _) =
         compute_positions(&eph, natal_jd, b.latitude, b.longitude, &b.node_type)?;
+    apply_node_dignity(&mut natal_planets, &b.node_dignity_mode);
     let (natal_sr, natal_ss) =
         compute_sunrise_sunset_mode(&eph, natal_jd, b.tz_offset, b.latitude, b.longitude, b.altitude, &b.sunrise_mode);
-    let ay_offset = if is_lahiri_ayanamsha(&b.ayanamsha) {
+    let ay_offset = if is_lahiri {
         aryabhatt_lahiri_ayanamsha_offset_deg(natal_jd)
     } else {
         0.0
@@ -785,13 +854,29 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
         .map(|h| normalize_deg(h.ascmc.mc - ay_offset));
     let natal_shadbala =
         compute_shadbala_with_mc(&natal_lagna, &natal_planets, natal_jd, natal_sr, natal_ss, mc_sid);
+    let natal_vims = compute_vimsopaka(&natal_planets);
+    let natal_avas = compute_avasthas_full(&natal_lagna, &natal_planets, natal_jd, natal_sr);
     let natal_chalit =
         compute_bhava_chalit(&eph, natal_jd, b.latitude, b.longitude, &natal_lagna, &natal_planets);
     let natal_bhava_bala =
         compute_bhava_bala(&natal_lagna, &natal_planets, &natal_shadbala, &natal_chalit);
     let av = compute_ashtakavarga_with_options(&natal_lagna, &natal_planets, b.sav_include_lagna);
+    let (sav_hi, sav_lo): (u16, u16) = if av.sav_total > 350 { (34, 28) } else { (30, 24) };
     let natal_moon = &natal_planets[1];
     let all_dashas = crate::dashas::compute_all_dashas(b, &natal_lagna, &natal_planets);
+    let vim_mahas = all_dashas
+        .iter()
+        .find(|d| d.system_name.contains("Vimshottari"))
+        .map(|d| d.mahadashas.as_slice())
+        .unwrap_or(&[]);
+    let lookup_md_ad = |target_jd: f64| -> (String, String) {
+        if use_cal360 {
+            if let Some(pair) = find_active_vim_md_ad(vim_mahas, target_jd) {
+                return pair;
+            }
+        }
+        active_vimshottari_for_birth(b, natal_jd, natal_moon.longitude, target_jd, days_per_year, use_cal360)
+    };
 
     let focus_date = NaiveDate::from_ymd_opt(req.target_year, req.target_month, req.target_day)
         .unwrap_or_else(|| NaiveDate::from_ymd_opt(2026, 1, 1).unwrap());
@@ -811,7 +896,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
     let (sr_jd, ss_jd) = compute_sunrise_sunset_mode(&day_eph, day_jd, b.tz_offset, b.latitude, b.longitude, b.altitude, &b.sunrise_mode);
     let (day_lagna, day_planets, ayanamsa) =
         compute_positions(&day_eph, day_jd, b.latitude, b.longitude, &b.node_type)?;
-    let day_panchanga = compute_panchanga(
+    let day_panchanga = compute_panchanga_with_masa_mode(
         day_jd,
         b.tz_offset,
         sr_jd,
@@ -820,6 +905,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
         day_planets[1].longitude,
         ayanamsa,
         req.target_year,
+        &b.masa_mode,
     );
 
     let local_jd = day_jd + b.tz_offset / 24.0;
@@ -880,8 +966,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
     // -----------------------------------------------------------------------
     // 2. DAILY PREDICTIONS (Focus day + 7-day rolling forecast)
     // -----------------------------------------------------------------------
-    let (focus_md, focus_ad) =
-        active_vimshottari_for_birth(b, natal_jd, natal_moon.longitude, day_jd, days_per_year, use_cal360);
+    let (focus_md, focus_ad) = lookup_md_ad(day_jd);
     let mut daily_week = Vec::with_capacity(7);
 
     for offset in 0..7i64 {
@@ -893,14 +978,8 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
             noon_ut,
             CalendarType::Gregorian,
         );
-        let moon_res = day_eph
-            .calc_ut(jd, Body::Moon, CalcFlags::SIDEREAL)
-            .map_err(|e| format!("Daily moon err: {e:?}"))?;
-        let sun_res = day_eph
-            .calc_ut(jd, Body::Sun, CalcFlags::SIDEREAL)
-            .map_err(|e| format!("Daily sun err: {e:?}"))?;
-        let m_lon = normalize_deg(moon_res.data[0]);
-        let s_lon = normalize_deg(sun_res.data[0]);
+        let m_lon = sid_lon(&day_eph, jd, Body::Moon, is_lahiri)?;
+        let s_lon = sid_lon(&day_eph, jd, Body::Sun, is_lahiri)?;
         let m_rashi = (m_lon / 30.0).floor() as usize % 12;
         let m_nak = (m_lon / (360.0 / 27.0)).floor() as usize % 27;
         let h_from_moon = ((m_rashi + 12 - natal_moon.rashi) % 12) + 1;
@@ -909,17 +988,17 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
         let chandra_good = matches!(h_from_moon, 1 | 3 | 6 | 7 | 10 | 11);
         let sav_b = av.sav[m_rashi];
         let moon_bav = av.bav[1].bindus[m_rashi];
-        let (md, ad) = active_vimshottari_for_birth(b, natal_jd, natal_moon.longitude, jd, days_per_year, use_cal360);
+        let (md, ad) = lookup_md_ad(jd);
         let md_theme = dasha_lord_theme(&md);
-        let (md_bonus, md_role) = natal_dasha_lord_score(&md, natal_lagna.rashi, &natal_planets, &natal_shadbala);
-        let (ad_bonus, _) = natal_dasha_lord_score(&ad, natal_lagna.rashi, &natal_planets, &natal_shadbala);
+        let (md_bonus, md_role) = natal_dasha_lord_score_cached(&md, natal_lagna.rashi, &natal_planets, &natal_shadbala, &natal_vims, &natal_avas);
+        let (ad_bonus, _) = natal_dasha_lord_score_cached(&ad, natal_lagna.rashi, &natal_planets, &natal_shadbala, &natal_vims, &natal_avas);
         let rel_bonus = md_ad_relation_score(&md, &ad, natal_lagna.rashi, &natal_planets);
 
         let mut score: i32 = 50 + md_bonus / 2 + ad_bonus / 4 + rel_bonus / 2;
         score += if tara_good { 13 } else { -11 };
         score += if chandra_good { 12 } else { -7 };
         if h_from_moon == 8 { score -= 14; } // Chandrashtama
-        if sav_b >= 30 { score += 6; } else if sav_b <= 24 { score -= 5; }
+        if sav_b >= sav_hi { score += 6; } else if sav_b <= sav_lo { score -= 5; }
         if moon_bav >= 5 { score += 5; } else if moon_bav <= 2 { score -= 5; }
         let score = score.clamp(18, 97) as u8;
 
@@ -1007,30 +1086,21 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
         let _mid_date = NaiveDate::from_ymd_opt(req.target_year, m, 15)
             .ok_or_else(|| format!("Invalid target year {}", req.target_year))?;
         let jd = swisseph::date::julday(req.target_year, m as i32, 15, noon_ut, CalendarType::Gregorian);
-        let sun_lon_m = day_eph
-            .calc_ut(jd, Body::Sun, CalcFlags::SIDEREAL)
-            .map_err(|e| format!("Monthly sun err: {e:?}"))?
-            .data[0];
-        let jup_lon_m = day_eph
-            .calc_ut(jd, Body::Jupiter, CalcFlags::SIDEREAL)
-            .map_err(|e| format!("Monthly jupiter err: {e:?}"))?
-            .data[0];
-        let sat_lon_m = day_eph
-            .calc_ut(jd, Body::Saturn, CalcFlags::SIDEREAL)
-            .map_err(|e| format!("Monthly saturn err: {e:?}"))?
-            .data[0];
-        let sun_r = ((normalize_deg(sun_lon_m) / 30.0).floor() as usize) % 12;
-        let jup_r = ((normalize_deg(jup_lon_m) / 30.0).floor() as usize) % 12;
-        let sat_r = ((normalize_deg(sat_lon_m) / 30.0).floor() as usize) % 12;
+        let sun_lon_m = sid_lon(&day_eph, jd, Body::Sun, is_lahiri)?;
+        let jup_lon_m = sid_lon(&day_eph, jd, Body::Jupiter, is_lahiri)?;
+        let sat_lon_m = sid_lon(&day_eph, jd, Body::Saturn, is_lahiri)?;
+        let sun_r = (sun_lon_m / 30.0).floor() as usize % 12;
+        let jup_r = (jup_lon_m / 30.0).floor() as usize % 12;
+        let sat_r = (sat_lon_m / 30.0).floor() as usize % 12;
 
         let sun_h = ((sun_r + 12 - natal_moon.rashi) % 12) + 1;
         let jup_h = ((jup_r + 12 - natal_moon.rashi) % 12) + 1;
         let sat_h = ((sat_r + 12 - natal_moon.rashi) % 12) + 1;
 
-        let (md, ad) = active_vimshottari_for_birth(b, natal_jd, natal_moon.longitude, jd, days_per_year, use_cal360);
+        let (md, ad) = lookup_md_ad(jd);
         let md_theme = dasha_lord_theme(&md);
-        let (md_bonus, md_role) = natal_dasha_lord_score(&md, natal_lagna.rashi, &natal_planets, &natal_shadbala);
-        let (ad_bonus, _) = natal_dasha_lord_score(&ad, natal_lagna.rashi, &natal_planets, &natal_shadbala);
+        let (md_bonus, md_role) = natal_dasha_lord_score_cached(&md, natal_lagna.rashi, &natal_planets, &natal_shadbala, &natal_vims, &natal_avas);
+        let (ad_bonus, _) = natal_dasha_lord_score_cached(&ad, natal_lagna.rashi, &natal_planets, &natal_shadbala, &natal_vims, &natal_avas);
         let rel_bonus = md_ad_relation_score(&md, &ad, natal_lagna.rashi, &natal_planets);
 
         let sun_bav = av.bav[0].bindus[sun_r];
@@ -1044,7 +1114,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
         if sun_bav >= 5 { sc += 4; } else if sun_bav <= 2 { sc -= 4; }
         if jup_bav >= 5 { sc += 5; } else if jup_bav <= 2 { sc -= 4; }
         if sat_bav >= 5 { sc += 4; } else if sat_bav <= 2 { sc -= 4; }
-        if av.sav[sun_r] >= 30 { sc += 3; }
+        if av.sav[sun_r] >= sav_hi { sc += 3; } else if av.sav[sun_r] <= sav_lo { sc -= 2; }
         let score = sc.clamp(22, 98) as u8;
 
         let rating = if score >= 76 {
@@ -1109,15 +1179,25 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
     } else {
         Body::MeanNode
     };
-    let yogini_mahas = all_dashas.get(1).map(|d| d.mahadashas.as_slice()).unwrap_or(&[]);
-    let chara_mahas = all_dashas.get(3).map(|d| d.mahadashas.as_slice()).unwrap_or(&[]);
+    let yogini_mahas = all_dashas
+        .iter()
+        .find(|d| d.system_name.contains("Yogini"))
+        .map(|d| d.mahadashas.as_slice())
+        .unwrap_or(&[]);
+    let chara_mahas = all_dashas
+        .iter()
+        .find(|d| d.system_name.contains("Chara"))
+        .map(|d| d.mahadashas.as_slice())
+        .unwrap_or(&[]);
     let natal_sun_lon = natal_planets[0].longitude;
 
     let mut hundred_year = Vec::with_capacity(101);
     for age in 0..=100i32 {
         let yr = b.year + age;
-        let (sr_jd_yr, varsha_lagna_r) = compute_solar_return_lagna(
+        let (sr_jd_yr, varsha_lagna_r, yr_eph_opt) = compute_solar_return_lagna(
             &eph,
+            &b.ayanamsha,
+            is_lahiri,
             natal_jd,
             natal_sun_lon,
             natal_lagna.rashi,
@@ -1125,6 +1205,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
             b.latitude,
             b.longitude,
         );
+        let active_yr_eph = yr_eph_opt.as_ref().unwrap_or(&eph);
 
         // True Tajika Varshaphala Muntha: house from Varsha Lagna + Muntha Lord dignity at Solar Return
         let muntha_r = (natal_lagna.rashi + age as usize) % 12;
@@ -1140,9 +1221,8 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
             5 => Body::Venus,
             _ => Body::Saturn,
         };
-        let muntha_lord_sr_r = eph
-            .calc_ut(sr_jd_yr, muntha_lord_body, CalcFlags::SIDEREAL)
-            .map(|r| ((normalize_deg(r.data[0]) / 30.0).floor() as usize) % 12)
+        let muntha_lord_sr_r = sid_lon(active_yr_eph, sr_jd_yr, muntha_lord_body, is_lahiri)
+            .map(|lon| (lon / 30.0).floor() as usize % 12)
             .unwrap_or(natal_planets[muntha_lord_idx].rashi);
         let muntha_lord_sr_h = ((muntha_lord_sr_r + 12 - varsha_lagna_r) % 12) + 1;
         let muntha_lord_dig = varga_planet_dignity(muntha_lord_idx, muntha_lord_sr_r);
@@ -1201,21 +1281,21 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
         for q in 0..4usize {
             let q_jd = sr_jd_yr + ((q as f64 + 0.5) / 4.0) * SIDEREAL_YEAR_DAYS;
 
-            let sun_lon_q = eph.calc_ut(q_jd, Body::Sun, CalcFlags::SIDEREAL).map_err(|e| format!("100yr sun err: {e:?}"))?.data[0];
-            let mars_lon_q = eph.calc_ut(q_jd, Body::Mars, CalcFlags::SIDEREAL).map_err(|e| format!("100yr mars err: {e:?}"))?.data[0];
-            let merc_lon_q = eph.calc_ut(q_jd, Body::Mercury, CalcFlags::SIDEREAL).map_err(|e| format!("100yr merc err: {e:?}"))?.data[0];
-            let jup_lon_q = eph.calc_ut(q_jd, Body::Jupiter, CalcFlags::SIDEREAL).map_err(|e| format!("100yr jup err: {e:?}"))?.data[0];
-            let ven_lon_q = eph.calc_ut(q_jd, Body::Venus, CalcFlags::SIDEREAL).map_err(|e| format!("100yr ven err: {e:?}"))?.data[0];
-            let sat_lon_q = eph.calc_ut(q_jd, Body::Saturn, CalcFlags::SIDEREAL).map_err(|e| format!("100yr sat err: {e:?}"))?.data[0];
-            let rahu_lon_q = eph.calc_ut(q_jd, node_body, CalcFlags::SIDEREAL).map_err(|e| format!("100yr rahu err: {e:?}"))?.data[0];
+            let sun_lon_q = sid_lon(active_yr_eph, q_jd, Body::Sun, is_lahiri)?;
+            let mars_lon_q = sid_lon(active_yr_eph, q_jd, Body::Mars, is_lahiri)?;
+            let merc_lon_q = sid_lon(active_yr_eph, q_jd, Body::Mercury, is_lahiri)?;
+            let jup_lon_q = sid_lon(active_yr_eph, q_jd, Body::Jupiter, is_lahiri)?;
+            let ven_lon_q = sid_lon(active_yr_eph, q_jd, Body::Venus, is_lahiri)?;
+            let sat_lon_q = sid_lon(active_yr_eph, q_jd, Body::Saturn, is_lahiri)?;
+            let rahu_lon_q = sid_lon(active_yr_eph, q_jd, node_body, is_lahiri)?;
 
-            let sun_r = ((normalize_deg(sun_lon_q) / 30.0).floor() as usize) % 12;
-            let mars_r = ((normalize_deg(mars_lon_q) / 30.0).floor() as usize) % 12;
-            let merc_r = ((normalize_deg(merc_lon_q) / 30.0).floor() as usize) % 12;
-            let jup_r = ((normalize_deg(jup_lon_q) / 30.0).floor() as usize) % 12;
-            let ven_r = ((normalize_deg(ven_lon_q) / 30.0).floor() as usize) % 12;
-            let sat_r = ((normalize_deg(sat_lon_q) / 30.0).floor() as usize) % 12;
-            let rahu_r = ((normalize_deg(rahu_lon_q) / 30.0).floor() as usize) % 12;
+            let sun_r = (sun_lon_q / 30.0).floor() as usize % 12;
+            let mars_r = (mars_lon_q / 30.0).floor() as usize % 12;
+            let merc_r = (merc_lon_q / 30.0).floor() as usize % 12;
+            let jup_r = (jup_lon_q / 30.0).floor() as usize % 12;
+            let ven_r = (ven_lon_q / 30.0).floor() as usize % 12;
+            let sat_r = (sat_lon_q / 30.0).floor() as usize % 12;
+            let rahu_r = (rahu_lon_q / 30.0).floor() as usize % 12;
             let ketu_r = (rahu_r + 6) % 12;
 
             q_jup_r[q] = jup_r;
@@ -1238,9 +1318,9 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
                 (8, h_from_moon(ketu_r)),
             ];
 
-            let (md, ad) = active_vimshottari_for_birth(b, natal_jd, natal_moon.longitude, q_jd, days_per_year, use_cal360);
-            let (md_bonus, md_role) = natal_dasha_lord_score(&md, natal_lagna.rashi, &natal_planets, &natal_shadbala);
-            let (ad_bonus, _) = natal_dasha_lord_score(&ad, natal_lagna.rashi, &natal_planets, &natal_shadbala);
+            let (md, ad) = lookup_md_ad(q_jd);
+            let (md_bonus, md_role) = natal_dasha_lord_score_cached(&md, natal_lagna.rashi, &natal_planets, &natal_shadbala, &natal_vims, &natal_avas);
+            let (ad_bonus, _) = natal_dasha_lord_score_cached(&ad, natal_lagna.rashi, &natal_planets, &natal_shadbala, &natal_vims, &natal_avas);
             let rel_bonus = md_ad_relation_score(&md, &ad, natal_lagna.rashi, &natal_planets);
             let dasha_pts = md_bonus + ad_bonus / 2 + rel_bonus;
 
@@ -1329,7 +1409,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
             let mut av_pts = 0i32;
             if jup_bav >= 5 { av_pts += 4; } else if jup_bav <= 2 { av_pts -= 4; }
             if sat_bav >= 5 { av_pts += 3; } else if sat_bav <= 2 { av_pts -= 3; }
-            if av.sav[jup_r] >= 30 { av_pts += 3; } else if av.sav[jup_r] <= 24 { av_pts -= 2; }
+            if av.sav[jup_r] >= sav_hi { av_pts += 3; } else if av.sav[jup_r] <= sav_lo { av_pts -= 2; }
 
             // Multi-Dasha Confluence (Vimshottari + Yogini + Chara)
             let yog_lord = find_active_dasha_lord(yogini_mahas, q_jd).unwrap_or_default();
@@ -1339,7 +1419,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
                 mid_chara = chara_lord.clone();
             }
             let yog_p = yogini_planet_name(&yog_lord);
-            let (yog_sc, _) = natal_dasha_lord_score(yog_p, natal_lagna.rashi, &natal_planets, &natal_shadbala);
+            let (yog_sc, _) = natal_dasha_lord_score_cached(yog_p, natal_lagna.rashi, &natal_planets, &natal_shadbala, &natal_vims, &natal_avas);
             let chara_sc = chara_rashi_score(&chara_lord, natal_lagna.rashi, &natal_planets);
 
             let vim_pos = dasha_pts >= 4;
@@ -1574,16 +1654,8 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
             noon_ut,
             CalendarType::Gregorian,
         );
-        let m_lon = normalize_deg(
-            eph.calc_ut(jd, Body::Moon, CalcFlags::SIDEREAL)
-                .map_err(|e| format!("Cal moon err: {e:?}"))?
-                .data[0],
-        );
-        let s_lon = normalize_deg(
-            eph.calc_ut(jd, Body::Sun, CalcFlags::SIDEREAL)
-                .map_err(|e| format!("Cal sun err: {e:?}"))?
-                .data[0],
-        );
+        let m_lon = sid_lon(&day_eph, jd, Body::Moon, is_lahiri)?;
+        let s_lon = sid_lon(&day_eph, jd, Body::Sun, is_lahiri)?;
         let m_rashi = (m_lon / 30.0).floor() as usize % 12;
         let m_nak = (m_lon / (360.0 / 27.0)).floor() as usize % 27;
         let h_from_moon = ((m_rashi + 12 - natal_moon.rashi) % 12) + 1;
@@ -1594,15 +1666,15 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
         let moon_bav = av.bav[1].bindus[m_rashi];
         let sav_b = av.sav[m_rashi];
 
-        let (md, ad) = active_vimshottari_for_birth(b, natal_jd, natal_moon.longitude, jd, days_per_year, use_cal360);
-        let (md_bonus, _) = natal_dasha_lord_score(&md, natal_lagna.rashi, &natal_planets, &natal_shadbala);
-        let (ad_bonus, _) = natal_dasha_lord_score(&ad, natal_lagna.rashi, &natal_planets, &natal_shadbala);
+        let (md, ad) = lookup_md_ad(jd);
+        let (md_bonus, _) = natal_dasha_lord_score_cached(&md, natal_lagna.rashi, &natal_planets, &natal_shadbala, &natal_vims, &natal_avas);
+        let (ad_bonus, _) = natal_dasha_lord_score_cached(&ad, natal_lagna.rashi, &natal_planets, &natal_shadbala, &natal_vims, &natal_avas);
 
         let mut sc: i32 = 50 + md_bonus / 2 + ad_bonus / 4;
         sc += if tara_good { 13 } else { -11 };
         sc += if chandra_good { 12 } else { -7 };
         if chandrashtama { sc -= 14; }
-        if sav_b >= 30 { sc += 5; } else if sav_b <= 24 { sc -= 5; }
+        if sav_b >= sav_hi { sc += 5; } else if sav_b <= sav_lo { sc -= 5; }
         if moon_bav >= 5 { sc += 5; } else if moon_bav <= 2 { sc -= 5; }
         let score = sc.clamp(16, 98) as u8;
 
@@ -1653,7 +1725,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
     // 6. EXACT TURNING POINTS (Next 15 Years: MD/AD Switches + Exact Sade Sati Ingresses)
     // -----------------------------------------------------------------------
     let vim_mahas = &all_dashas[0].mahadashas;
-    let horizon_jd = day_jd + 15.0 * days_per_year;
+    let horizon_jd = day_jd + 15.0 * DEFAULT_DAYS_PER_YEAR;
 
     // Flatten (md_lord, ad_lord, start_jd, start_date, is_md_change)
     let mut flat_ads: Vec<(String, String, f64, String, bool)> = Vec::new();
@@ -1670,8 +1742,8 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
     }
 
     let combo_score = |md_l: &str, ad_l: &str| -> u8 {
-        let (mb, _) = natal_dasha_lord_score(md_l, natal_lagna.rashi, &natal_planets, &natal_shadbala);
-        let (ab, _) = natal_dasha_lord_score(ad_l, natal_lagna.rashi, &natal_planets, &natal_shadbala);
+        let (mb, _) = natal_dasha_lord_score_cached(md_l, natal_lagna.rashi, &natal_planets, &natal_shadbala, &natal_vims, &natal_avas);
+        let (ab, _) = natal_dasha_lord_score_cached(ad_l, natal_lagna.rashi, &natal_planets, &natal_shadbala, &natal_vims, &natal_avas);
         let rel = md_ad_relation_score(md_l, ad_l, natal_lagna.rashi, &natal_planets);
         (54 + mb + ab / 2 + rel).clamp(20, 98) as u8
     };
@@ -1695,8 +1767,8 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
             "Pivot"
         };
 
-        let (_, new_role) = natal_dasha_lord_score(ad_now, natal_lagna.rashi, &natal_planets, &natal_shadbala);
-        let (_, md_role) = natal_dasha_lord_score(md_now, natal_lagna.rashi, &natal_planets, &natal_shadbala);
+        let (_, new_role) = natal_dasha_lord_score_cached(ad_now, natal_lagna.rashi, &natal_planets, &natal_shadbala, &natal_vims, &natal_avas);
+        let (_, md_role) = natal_dasha_lord_score_cached(md_now, natal_lagna.rashi, &natal_planets, &natal_shadbala, &natal_vims, &natal_avas);
 
         let category = if is_md_switch {
             "Mahadasha Shift"
@@ -1730,9 +1802,8 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
     // Add exact binary-searched Sade Sati entry/exit transitions in next 15 years
     let start_yr = req.target_year;
     let sat_is_sade_sati = |check_jd: f64| -> (bool, usize) {
-        let r = eph
-            .calc_ut(check_jd, Body::Saturn, CalcFlags::SIDEREAL)
-            .map(|res| ((normalize_deg(res.data[0]) / 30.0).floor() as usize) % 12)
+        let r = sid_lon(&day_eph, check_jd, Body::Saturn, is_lahiri)
+            .map(|lon| (lon / 30.0).floor() as usize % 12)
             .unwrap_or(0);
         let h = ((r + 12 - natal_moon.rashi) % 12) + 1;
         (matches!(h, 12 | 1 | 2), r)
@@ -1755,7 +1826,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
                 }
             }
             let exact_date = jd_to_local_datetime(hi, b.tz_offset)[..10].to_string();
-            let (md_t, ad_t) = active_vimshottari_for_birth(b, natal_jd, natal_moon.longitude, hi, days_per_year, use_cal360);
+            let (md_t, ad_t) = lookup_md_ad(hi);
             let base_c = combo_score(&md_t, &ad_t);
             if !prev_ss && cur_ss {
                 turning_points.push(TurningPoint {
@@ -1811,16 +1882,9 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
     let mut double_transits: Vec<DoubleTransitWindow> = Vec::new();
     for yr in start_yr..=(start_yr + 11) {
         let jd = swisseph::date::julday(yr, 6, 15, 12.0, CalendarType::Gregorian);
-        let j_lon = normalize_deg(
-            eph.calc_ut(jd, Body::Jupiter, CalcFlags::SIDEREAL)
-                .map_err(|e| format!("DT jup err: {e:?}"))?
-                .data[0],
-        );
-        let s_lon = normalize_deg(
-            eph.calc_ut(jd, Body::Saturn, CalcFlags::SIDEREAL)
-                .map_err(|e| format!("DT sat err: {e:?}"))?
-                .data[0],
-        );
+        let dt_eph = make_ephemeris_for_jd(&b.ayanamsha, jd)?;
+        let j_lon = sid_lon(&dt_eph, jd, Body::Jupiter, is_lahiri)?;
+        let s_lon = sid_lon(&dt_eph, jd, Body::Saturn, is_lahiri)?;
         let j_r = (j_lon / 30.0).floor() as usize % 12;
         let s_r = (s_lon / 30.0).floor() as usize % 12;
 
@@ -1933,7 +1997,11 @@ mod tests {
             assert!(!y.rahu_rashi.is_empty());
             assert!(!y.varsha_lagna.is_empty());
             assert!(!y.yogini_dasha.is_empty());
-            assert!(!y.chara_dasha.is_empty());
+            assert!(
+                RASHI_NAMES.iter().any(|&rn| rn == y.chara_dasha),
+                "Expected Jaimini Chara Dasha rashi name, got: {}",
+                y.chara_dasha
+            );
             assert!(y.confluence_score >= 20 && y.confluence_score <= 99);
             assert!(!y.antardashas.is_empty());
         }
@@ -1946,6 +2014,83 @@ mod tests {
             if tp.category == "Saturn Cycle" {
                 assert!(!tp.date.ends_with("-01-01"), "Sade Sati date should be exact ingress: {}", tp.date);
             }
+        }
+    }
+
+    #[test]
+    fn aryabhatt_default_predictions_and_transits_parity() {
+        let b = BirthData {
+            name: "Aryabhatt Parity".into(),
+            year: 1995,
+            month: 5,
+            day: 14,
+            hour: 10,
+            minute: 30,
+            second: 0,
+            tz_offset: 5.5,
+            latitude: 23.6739,
+            longitude: 86.9524,
+            altitude: 97.0,
+            place: "Asansol, India".into(),
+            ..Default::default()
+        };
+        let chart = crate::calculate_chart(&b).expect("chart calc failed");
+        assert_eq!(chart.ashtakavarga.sav_total, 386);
+
+        // Krishna Paksha date (2026-12-05) -> Purnimanta masa must match chart at noon on same date
+        let target_req = PredictionRequest {
+            birth_data: b.clone(),
+            target_year: 2026,
+            target_month: 12,
+            target_day: 5,
+            dasha_year_days: Some(360.0),
+        };
+        let pred = compute_predictions(&target_req).expect("predictions failed");
+        assert_eq!(pred.hundred_year.len(), 101);
+        for y in &pred.hundred_year {
+            assert!(
+                RASHI_NAMES.iter().any(|&rn| rn == y.chara_dasha),
+                "Chara Dasha must be a Rashi, got {}",
+                y.chara_dasha
+            );
+        }
+
+        // Check active MD/AD on target date matches Calendar360 Vimshottari from calculate_chart
+        let noon_jd = swisseph::date::julday(2026, 12, 5, 12.0 - b.tz_offset, CalendarType::Gregorian);
+        let expected_pair = find_active_vim_md_ad(&chart.dashas[0].mahadashas, noon_jd)
+            .expect("expected active MD/AD in Calendar360");
+        assert_eq!(pred.active_dasha, format!("{} / {}", expected_pair.0, expected_pair.1));
+
+        // Compare day_panchanga & compute_transits against calculate_chart at noon on 2026-12-05
+        let target_moment_birth = BirthData {
+            year: 2026,
+            month: 12,
+            day: 5,
+            hour: 12,
+            minute: 0,
+            second: 0,
+            ..b.clone()
+        };
+        let moment_chart = crate::calculate_chart(&target_moment_birth).expect("moment chart failed");
+        assert_eq!(pred.panchanga.masa, moment_chart.panchanga.masa);
+        assert_eq!(pred.panchanga.sunrise, moment_chart.panchanga.sunrise);
+
+        let tr = crate::calculate_transits(&TransitRequest {
+            birth_data: b,
+            year: 2026,
+            month: 12,
+            day: 5,
+            hour: 12,
+            minute: 0,
+            tz_offset: 5.5,
+            latitude: 23.6739,
+            longitude: 86.9524,
+        })
+        .expect("transits failed");
+        assert_eq!(tr.panchanga.masa, moment_chart.panchanga.masa);
+        assert_eq!(tr.panchanga.sunrise, moment_chart.panchanga.sunrise);
+        for tp in &tr.transit_planets {
+            assert_eq!(tp.sav_bindus, chart.ashtakavarga.sav[tp.rashi]);
         }
     }
 }

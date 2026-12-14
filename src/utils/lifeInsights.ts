@@ -4,6 +4,19 @@ const RASHI_LORD_IDX = [2, 5, 3, 1, 0, 3, 5, 2, 4, 6, 6, 4]; // 0=Sun..6=Saturn
 const PLANET_NAMES = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"];
 const RASHI_SHORT = ["Ari", "Tau", "Gem", "Can", "Leo", "Vir", "Lib", "Sco", "Sag", "Cap", "Aqu", "Pis"];
 
+export function getSavThresholds(savTotal?: number): {
+  high: number;
+  low: number;
+  avg: number;
+  balancedMin: number;
+} {
+  // 386-bindu SAV includes Lagna BAV (+49 across 12 signs, ~32.2 avg) vs 337-bindu (~28.1 avg)
+  if ((savTotal ?? 386) > 350) {
+    return { high: 34, low: 28, avg: 32, balancedMin: 29 };
+  }
+  return { high: 30, low: 24, avg: 28, balancedMin: 25 };
+}
+
 export interface DoshaScanItem {
   name: string;
   status: "Clear" | "Cancelled" | "Mild" | "Active";
@@ -412,6 +425,8 @@ export function buildLifeReports(chart: ChartCalculationResponse): LifeBlueprint
     }
   };
 
+  const savTh = getSavThresholds(chart.ashtakavarga.sav_total);
+
   // 1. Career & Business Blueprint
   const h10R = (lagnaR + 9) % 12;
   const l10 = chart.planets[RASHI_LORD_IDX[h10R]];
@@ -425,7 +440,7 @@ export function buildLifeReports(chart: ChartCalculationResponse): LifeBlueprint
       96,
       62 +
         planetDigScore(l10) +
-        (h10Sav >= 30 ? 8 : h10Sav <= 24 ? -6 : 0) +
+        (h10Sav >= savTh.high ? 8 : h10Sav <= savTh.low ? -6 : 0) +
         ([1, 4, 5, 7, 9, 10, 11].includes(l10.house) ? 6 : -4)
     )
   );
@@ -447,7 +462,7 @@ export function buildLifeReports(chart: ChartCalculationResponse): LifeBlueprint
       60 +
         planetDigScore(l7) +
         Math.round(planetDigScore(ven) / 2) +
-        (h7Sav >= 30 ? 6 : h7Sav <= 24 ? -5 : 0)
+        (h7Sav >= savTh.high ? 6 : h7Sav <= savTh.low ? -5 : 0)
     )
   );
 
@@ -468,7 +483,7 @@ export function buildLifeReports(chart: ChartCalculationResponse): LifeBlueprint
       58 +
         Math.round((planetDigScore(l2) + planetDigScore(l11)) / 2) +
         Math.min(12, dhanaCount * 4) +
-        (chart.ashtakavarga.sav[h11R] >= 30 ? 6 : 0)
+        (chart.ashtakavarga.sav[h11R] >= savTh.high ? 6 : 0)
     )
   );
 
@@ -483,7 +498,7 @@ export function buildLifeReports(chart: ChartCalculationResponse): LifeBlueprint
       highlights: [
         `10th Lord ${l10.name} in House ${l10.house} (${l10.dignity})${d10L10 ? ` · D-10 ${d10L10.dignity}` : ""}`,
         `Amatyakaraka (Career Significator): ${amk.name} in House ${amk.house} (${amk.rashi_name})`,
-        `10th House Ashtakavarga: ${h10Sav} SAV bindus (${h10Sav >= 30 ? "High support" : h10Sav >= 25 ? "Balanced" : "Requires extra effort"})`,
+        `10th House Ashtakavarga: ${h10Sav} SAV bindus (${h10Sav >= savTh.high ? "High support" : h10Sav >= savTh.balancedMin ? "Balanced" : "Requires extra effort"})`,
         kpCareer ? `KP 10th Cusp Promise: ${kpCareer.promise} (Sub-Lord: ${kpCareer.sub_lord})` : "",
       ].filter(Boolean),
       guidance: `Lean into ${l10.name} and ${amk.name} strengths — ${chart.character.career_inclinations.slice(0, 3).join(", ")}.`,

@@ -441,19 +441,51 @@ pub fn compute_special_lagnas(
     alt: f64,
     sunrise_jd: f64,
 ) -> Vec<SpecialLagna> {
+    compute_special_lagnas_mode(
+        eph,
+        lagna,
+        planets,
+        jd_ut,
+        tz_offset,
+        lat,
+        lon,
+        alt,
+        sunrise_jd,
+        "CenterNoRefraction",
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn compute_special_lagnas_mode(
+    eph: &Ephemeris,
+    lagna: &PlanetPosition,
+    planets: &[PlanetPosition],
+    jd_ut: f64,
+    tz_offset: f64,
+    lat: f64,
+    lon: f64,
+    alt: f64,
+    sunrise_jd: f64,
+    sunrise_mode: &str,
+) -> Vec<SpecialLagna> {
     let moon_lon = planets[1].longitude;
 
     // For pre-sunrise births, use exact previous day's sunrise (Ishta Kala)
     let eff_sunrise_jd = if jd_ut < sunrise_jd {
-        compute_sunrise_sunset(eph, jd_ut - 1.0, tz_offset, lat, lon, alt).0
+        compute_sunrise_sunset_mode(eph, jd_ut - 1.0, tz_offset, lat, lon, alt, sunrise_mode).0
     } else {
         sunrise_jd
     };
 
     // Classical BPHS uses Sun's sidereal longitude AT SUNRISE for Bhava, Hora, and Ghati Lagna
+    let ay_offset = if is_lahiri_eph(eph) {
+        aryabhatt_lahiri_ayanamsha_offset_deg(eff_sunrise_jd)
+    } else {
+        0.0
+    };
     let sr_sun_lon = eph
         .calc_ut(eff_sunrise_jd, swisseph::Body::Sun, CalcFlags::SIDEREAL)
-        .map(|r| normalize_deg(r.data[0]))
+        .map(|r| normalize_deg(r.data[0] - ay_offset))
         .unwrap_or(planets[0].longitude);
 
     let hrs_since_sr = ((jd_ut - eff_sunrise_jd) * 24.0).clamp(0.0, 24.0);
