@@ -35,6 +35,8 @@ import type { BirthData, ChartCalculationResponse, ChartStyle, ReaderMode } from
 import { OpeningIntake } from "./components/OpeningIntake";
 import { BirthDataModal } from "./components/BirthDataModal";
 import { BtrModal } from "./components/BtrModal";
+import { CuriosityGate } from "./components/CuriosityGate";
+import { PaywallModal } from "./components/PaywallModal";
 import { PrintReportModal } from "./components/PrintReportModal";
 import { BasicsTab } from "./components/tabs/BasicsTab";
 import { VargasTab } from "./components/tabs/VargasTab";
@@ -50,6 +52,8 @@ import { ReportsTab } from "./components/tabs/ReportsTab";
 import { TodayBriefTab } from "./components/tabs/TodayBriefTab";
 import { buildConsultationWhatsAppUrl } from "./utils/whatsapp";
 import { UI_STRINGS, type AppLang } from "./utils/i18n";
+import { PRICING_CONFIG } from "./config/pricing";
+import { clearUnlock, grantUnlock, isReaderUnlocked, processUrlAutoUnlock } from "./utils/accessGate";
 
 const DEFAULT_BIRTH: BirthData = {
   name: "Native Chart",
@@ -115,6 +119,12 @@ export const App: React.FC = () => {
   const [showBtrModal, setShowBtrModal] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showMobileProSheet, setShowMobileProSheet] = useState(false);
+  const [readerUnlocked, setReaderUnlocked] = useState<boolean>(() => {
+    const auto = processUrlAutoUnlock();
+    return Boolean(auto) || isReaderUnlocked();
+  });
+  const [paywallFeature, setPaywallFeature] = useState<string | null>(null);
+  const readerLocked = readerMode === "reader" && !readerUnlocked;
   const [showRectBar, setShowRectBar] = useState(false);
   const [showProMenu, setShowProMenu] = useState(false);
   const calcSeqRef = useRef(0);
@@ -287,19 +297,33 @@ export const App: React.FC = () => {
           </button>
           <button
             className="btn btn-topbar"
-            onClick={() => setShowPrintModal(true)}
+            onClick={() => {
+              if (readerLocked) {
+                setPaywallFeature("Printable Trilingual Janma Kundli Booklet");
+              } else {
+                setShowPrintModal(true);
+              }
+            }}
             disabled={!chartData}
             title="Preview & Save Janma Kundli PDF Report"
           >
             <FileText size={13} /> PDF
+          </button>
+          <button
+            className="btn btn-topbar"
+            style={{ borderColor: "var(--accent)", color: "#fff", background: "var(--accent)" }}
+            onClick={() => setPaywallFeature(readerLocked ? "Full Reader Mode & Consultation" : "30-Min Personal Consultation")}
+            title="Unlock Full Reader Mode (₹49) or Book 30-Min Consultation (₹800)"
+          >
+            <Sparkles size={13} /> {readerLocked ? `Unlock ₹${PRICING_CONFIG.readerPriceInr}` : `Consult ₹${PRICING_CONFIG.consultPriceInr}`}
           </button>
           <a
             href={buildConsultationWhatsAppUrl(birth, chartData)}
             target="_blank"
             rel="noopener noreferrer"
             className="btn btn-topbar"
-            style={{ textDecoration: "none", borderColor: "var(--accent)", color: "#fff" }}
-            title="Book 1-on-1 Consultation with Tarun Sengupta on WhatsApp"
+            style={{ textDecoration: "none" }}
+            title="Chat on WhatsApp with Tarun Sengupta"
           >
             <MessageCircle size={13} /> {t.consult}
           </a>
@@ -529,16 +553,81 @@ export const App: React.FC = () => {
           chartData && (
             <>
               {activeTab === "today" && (
-                <TodayBriefTab data={chartData} lang={lang} onNavigate={(tKey) => setActiveTab(tKey)} />
+                <>
+                  <TodayBriefTab data={chartData} lang={lang} onNavigate={(tKey) => setActiveTab(tKey)} />
+                  {readerLocked && (
+                    <div
+                      className="card"
+                      style={{
+                        marginTop: 12,
+                        borderLeft: "4px solid var(--accent)",
+                        background: "var(--bg-surface-2)",
+                      }}
+                    >
+                      <div
+                        className="card-body"
+                        style={{
+                          display: "flex",
+                          flexWrap: "wrap",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 10,
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: 13.5, color: "var(--accent)" }}>
+                            Curious about your 100-Year Life Curve, Doshas, Numerology &amp; Remedies?
+                          </div>
+                          <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+                            Unlock full self-explore Reader Mode for ₹{PRICING_CONFIG.readerPriceInr}, or book a{" "}
+                            {PRICING_CONFIG.consultDurationMin}-min 1-on-1 call with Tarun Sengupta for ₹
+                            {PRICING_CONFIG.consultPriceInr}.
+                          </div>
+                        </div>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                          <button
+                            className="btn btn-sm btn-primary"
+                            onClick={() => setPaywallFeature("Full Reader Mode")}
+                          >
+                            Unlock All — ₹{PRICING_CONFIG.readerPriceInr}
+                          </button>
+                          <button
+                            className="btn btn-sm"
+                            style={{ borderColor: "var(--accent)", color: "var(--accent)", fontWeight: 700 }}
+                            onClick={() => setPaywallFeature("30-Min Personal Consultation")}
+                          >
+                            Book 30-Min Call — ₹{PRICING_CONFIG.consultPriceInr}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
               {activeTab === "predictions" && (
-                <PredictionsTab
-                  birth={birth}
-                  readerMode={readerMode}
-                  onRenamePerson={(newName) => setBirth((prev) => ({ ...prev, name: newName }))}
-                />
+                <CuriosityGate
+                  locked={readerLocked}
+                  title="100-Year Life Timeline, Turning Points & Sade Sati Map"
+                  teaser={`Your complete 100-year life score, career/wealth/marriage windows, and exact Sade Sati dates for ${birth.name} are ready. Unlock full Reader Mode for ₹${PRICING_CONFIG.readerPriceInr} or review them live with Tarun ji for ₹${PRICING_CONFIG.consultPriceInr}.`}
+                  onOpenPaywall={(feat) => setPaywallFeature(feat)}
+                >
+                  <PredictionsTab
+                    birth={birth}
+                    readerMode={readerMode}
+                    onRenamePerson={(newName) => setBirth((prev) => ({ ...prev, name: newName }))}
+                  />
+                </CuriosityGate>
               )}
-              {activeTab === "character" && <ReportsTab data={chartData} lang={lang} />}
+              {activeTab === "character" && (
+                <CuriosityGate
+                  locked={readerLocked}
+                  title="Career · Marriage · Wealth Blueprints, 12-House Phaladesh & Numerology"
+                  teaser={`Your personalized Life Blueprints, 12-House Phaladesh (EN/বাংলা/हिन्दी), Lo Shu Numerology, Dosha Scanner & Gemstone Remedies for ${birth.name} are ready.`}
+                  onOpenPaywall={(feat) => setPaywallFeature(feat)}
+                >
+                  <ReportsTab data={chartData} lang={lang} />
+                </CuriosityGate>
+              )}
               {activeTab === "basics" && <BasicsTab data={chartData} chartStyle={chartStyle} readerMode={readerMode} />}
               {activeTab === "vargas" && <VargasTab data={chartData} chartStyle={chartStyle} />}
               {activeTab === "dashas" && <DashasTab data={chartData} />}
@@ -696,6 +785,24 @@ export const App: React.FC = () => {
           birth={birth}
           onApplyBirth={(newBirth) => setBirth(newBirth)}
           onClose={() => setShowBtrModal(false)}
+        />
+      )}
+
+      {paywallFeature && (
+        <PaywallModal
+          birth={birth}
+          chartData={chartData}
+          triggerFeature={paywallFeature}
+          unlocked={readerUnlocked}
+          onUnlock={(tier) => {
+            grantUnlock(tier);
+            setReaderUnlocked(true);
+          }}
+          onResetLock={() => {
+            clearUnlock();
+            setReaderUnlocked(false);
+          }}
+          onClose={() => setPaywallFeature(null)}
         />
       )}
 
