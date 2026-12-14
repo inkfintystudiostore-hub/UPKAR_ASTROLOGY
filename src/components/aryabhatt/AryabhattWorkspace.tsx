@@ -124,38 +124,6 @@ export const AryabhattWorkspace: React.FC<Props> = ({
     localStorage.setItem("upkar_arya_font", fontScale);
   }, [fontScale]);
 
-  const isAryaMath = Boolean(
-    birth.sav_include_lagna &&
-      birth.node_dignity_mode === "Classical" &&
-      birth.sunrise_mode === "CenterNoRefraction" &&
-      (birth.dasha_year_mode ?? "Calendar360") === "Calendar360" &&
-      (birth.masa_mode ?? "Purnimanta") === "Purnimanta"
-  );
-
-  const toggleAryaMath = () => {
-    if (isAryaMath) {
-      onUpdateBirth({
-        ...birth,
-        sunrise_mode: "CenterRefraction",
-        dasha_year_days: 365.2425,
-        dasha_year_mode: "Solar365",
-        masa_mode: "Amanta",
-        sav_include_lagna: false,
-        node_dignity_mode: "Neutral",
-      });
-    } else {
-      onUpdateBirth({
-        ...birth,
-        sunrise_mode: "CenterNoRefraction",
-        dasha_year_days: 360,
-        dasha_year_mode: "Calendar360",
-        masa_mode: "Purnimanta",
-        sav_include_lagna: true,
-        node_dignity_mode: "Classical",
-      });
-    }
-  };
-
   const handlePrintPatrika = () => {
     document.body.classList.add("printing-aryabhatt");
     const cleanup = () => {
@@ -374,13 +342,13 @@ export const AryabhattWorkspace: React.FC<Props> = ({
               ))}
             </div>
 
-            <button
-              className={`btn btn-sm ${isAryaMath ? "btn-active" : ""}`}
-              onClick={toggleAryaMath}
-              title="Switch Sunrise (Centre No Refraction), 360d Dasha, 386 SAV (with Lagna), and Classical Node Dignity"
+            <span
+              className="btn btn-sm btn-active"
+              style={{ cursor: "default", pointerEvents: "none" }}
+              title="Aryabhatt 6.0 Standard Engine: Lahiri, Mean Nodes, SE 1.50 Delta-T, 360d Cal Dasha, Purnimanta Masa, SAV 386"
             >
-              {isAryaMath ? "✓ Aryabhatt Math" : "Match Aryabhatt Math"}
-            </button>
+              ✓ Aryabhatt Engine
+            </span>
 
             <button className="btn btn-sm btn-primary" onClick={handlePrintPatrika}>
               <Printer size={13} /> Print Patrika

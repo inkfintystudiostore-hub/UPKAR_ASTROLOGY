@@ -22,22 +22,22 @@ pub struct BirthData {
     /// Optional KP Horary seed number (1..=249) for Prashna cusp rotation
     #[serde(default)]
     pub horary_seed: Option<u16>,
-    /// Sunrise/sunset limb/refraction mode: "CenterRefraction" (default), "UpperLimbRefraction", "CenterNoRefraction"
+    /// Sunrise/sunset limb/refraction mode: "CenterNoRefraction" (Aryabhatt default)
     #[serde(default = "default_sunrise_mode")]
     pub sunrise_mode: String,
-    /// Dasha year length in days (365.2425 default, or 360.0 Savana)
+    /// Dasha year length in days (360.0 Aryabhatt default)
     #[serde(default = "default_dasha_year_days")]
     pub dasha_year_days: f64,
     /// Dasha year calculation mode: "Calendar360" (Aryabhatt default), "Solar365", or "Savana360"
     #[serde(default = "default_dasha_year_mode")]
     pub dasha_year_mode: String,
-    /// Lunar month (Masa) convention: "Purnimanta" (North Indian / Aryabhatt) or "Amanta" (South Indian)
+    /// Lunar month (Masa) convention: "Purnimanta" (North Indian / Aryabhatt default) or "Amanta"
     #[serde(default = "default_masa_mode")]
     pub masa_mode: String,
-    /// Whether to include Lagna BAV (+49) in Sarvashtakavarga (386 vs 337)
-    #[serde(default)]
+    /// Whether to include Lagna BAV (+49) in Sarvashtakavarga (386 Aryabhatt default vs 337)
+    #[serde(default = "default_sav_include_lagna")]
     pub sav_include_lagna: bool,
-    /// Rahu/Ketu dignity mode: "Neutral" (default) or "Classical"
+    /// Rahu/Ketu dignity mode: "Classical" (Aryabhatt default) or "Neutral"
     #[serde(default = "default_node_dignity_mode")]
     pub node_dignity_mode: String,
 }
@@ -51,7 +51,7 @@ fn default_node_type() -> String {
 }
 
 fn default_sunrise_mode() -> String {
-    "CenterRefraction".to_string()
+    "CenterNoRefraction".to_string()
 }
 
 fn default_dasha_year_days() -> f64 {
@@ -66,8 +66,12 @@ fn default_masa_mode() -> String {
     "Purnimanta".to_string()
 }
 
+fn default_sav_include_lagna() -> bool {
+    true
+}
+
 fn default_node_dignity_mode() -> String {
-    "Neutral".to_string()
+    "Classical".to_string()
 }
 
 impl BirthData {
@@ -101,7 +105,7 @@ impl Default for BirthData {
             dasha_year_days: default_dasha_year_days(),
             dasha_year_mode: default_dasha_year_mode(),
             masa_mode: default_masa_mode(),
-            sav_include_lagna: false,
+            sav_include_lagna: default_sav_include_lagna(),
             node_dignity_mode: default_node_dignity_mode(),
         }
     }

@@ -10,7 +10,7 @@ import {
   Upload,
 } from "lucide-react";
 import { importJhdFile } from "../services/api";
-import type { AyanamshaType, BirthData, UiView } from "../types/jyotish";
+import type { BirthData, UiView } from "../types/jyotish";
 import { normalizeBirthData } from "../utils/birthSync";
 import { DateTimeFields } from "./DateTimeFields";
 import { LocationPicker } from "./LocationPicker";
@@ -48,11 +48,8 @@ export const OpeningIntake: React.FC<Props> = ({
   const [longitude, setLongitude] = useState(initial.longitude);
   const [altitude, setAltitude] = useState(initial.altitude ?? 97);
   const [tzOffset, setTzOffset] = useState(initial.tz_offset);
-  const [ayanamsha, setAyanamsha] = useState<AyanamshaType>(initial.ayanamsha);
-  const [nodeType, setNodeType] = useState<"Mean" | "True">(initial.node_type);
   const [saveToLib, setSaveToLib] = useState(true);
   const [unknownTime, setUnknownTime] = useState(false);
-  const [showAdvanced, setShowAdvanced] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -76,8 +73,8 @@ export const OpeningIntake: React.FC<Props> = ({
         longitude,
         altitude,
         place,
-        ayanamsha,
-        node_type: nodeType,
+        ayanamsha: "Lahiri",
+        node_type: "Mean",
       }),
       saveToLib
     );
@@ -172,7 +169,7 @@ export const OpeningIntake: React.FC<Props> = ({
               second={second}
               unknownTime={unknownTime}
               onToggleUnknownTime={setUnknownTime}
-              showSeconds={showAdvanced}
+              showSeconds={true}
               onChange={(dt) => {
                 setYear(dt.year);
                 setMonth(dt.month);
@@ -204,50 +201,15 @@ export const OpeningIntake: React.FC<Props> = ({
               />
             </div>
 
-            <div style={{ marginBottom: 10 }}>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setShowAdvanced((v) => !v)}
-                style={{ fontSize: 11.5 }}
-              >
-                {showAdvanced ? "Hide" : "Show"} Advanced Settings ({ayanamsha} · {nodeType} Nodes)
-              </button>
+            <div
+              style={{
+                marginBottom: 10,
+                fontSize: 11.5,
+                color: "var(--text-secondary)",
+              }}
+            >
+              Engine: <strong>Aryabhatt 6.0 Standard</strong> (Lahiri · Mean Nodes · 360d Cal Dasha · Purnimanta Masa · SAV 386)
             </div>
-
-            {showAdvanced && (
-              <div className="intake-form-grid" style={{ marginBottom: 12 }}>
-                <div className="form-field">
-                  <label>Ayanamsha</label>
-                  <select
-                    value={ayanamsha}
-                    onChange={(e) => setAyanamsha(e.target.value as AyanamshaType)}
-                  >
-                    <option value="Lahiri">Lahiri (Chitrapaksha)</option>
-                    <option value="PushyaPaksha">Pushya Paksha (JHora / PVRN)</option>
-                    <option value="TrueChitra">True Chitra</option>
-                    <option value="KP">Krishnamurti (KP)</option>
-                    <option value="Raman">B.V. Raman</option>
-                    <option value="Yukteswar">Sri Yukteswar</option>
-                    <option value="FaganBradley">Fagan / Bradley</option>
-                    <option value="Aryabhata">Aryabhata (Aryabhatiya)</option>
-                    <option value="SuryaSiddhanta">Surya Siddhanta</option>
-                    <option value="Sayan">Sayan / Tropical (Western 0°)</option>
-                  </select>
-                </div>
-
-                <div className="form-field">
-                  <label>Rahu / Ketu Nodes</label>
-                  <select
-                    value={nodeType}
-                    onChange={(e) => setNodeType(e.target.value as "Mean" | "True")}
-                  >
-                    <option value="Mean">Mean Nodes (Classical)</option>
-                    <option value="True">True (Osculating) Nodes</option>
-                  </select>
-                </div>
-              </div>
-            )}
 
             <div
               style={{

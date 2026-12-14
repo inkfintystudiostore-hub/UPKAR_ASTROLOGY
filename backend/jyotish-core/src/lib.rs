@@ -23,9 +23,9 @@ use models::{
 };
 
 pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, String> {
-    let eph = ephemeris::make_ephemeris(&birth.ayanamsha)?;
     let sayan = ephemeris::is_sayan(&birth.ayanamsha);
     let jd_ut = ephemeris::birth_to_jd_ut(birth);
+    let eph = ephemeris::make_ephemeris_for_jd(&birth.ayanamsha, jd_ut)?;
 
     let (mut lagna, mut planets, ayanamsa) = ephemeris::compute_positions_mode(
         &eph,
@@ -92,6 +92,11 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
     );
     let vargas = vargas::build_all_vargas(&lagna, &planets);
     let dashas = dashas::compute_all_dashas(birth, &lagna, &planets);
+    let ay_offset = if !sayan && ephemeris::is_lahiri_ayanamsha(&birth.ayanamsha) {
+        ephemeris::aryabhatt_lahiri_ayanamsha_offset_deg(jd_ut)
+    } else {
+        0.0
+    };
     let mc_sid = eph
         .houses_ex2(
             jd_ut,
@@ -105,7 +110,7 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
             swisseph::HouseSystem::WholeSign,
         )
         .ok()
-        .map(|h| constants::normalize_deg(h.ascmc.mc));
+        .map(|h| constants::normalize_deg(h.ascmc.mc - ay_offset));
     let shadbala = strengths::compute_shadbala_with_mc(
         &lagna,
         &planets,
@@ -261,7 +266,7 @@ mod tests {
         assert_eq!(res.planets[0].rashi, 3);
         assert_eq!(res.planets[1].rashi, 3);
         assert_eq!(res.planets[1].nakshatra_name, "Pushya");
-        assert_eq!(res.ashtakavarga.sav_total, 337);
+        assert_eq!(res.ashtakavarga.sav_total, 386);
         assert_eq!(res.vargas.len(), 20);
         assert_eq!(res.dashas.len(), 7);
         assert_eq!(res.shadbala.len(), 7);
@@ -560,6 +565,7 @@ mod tests {
             ayanamsha: "Lahiri".to_string(),
             node_type: "Mean".to_string(),
             horary_seed: None,
+            sav_include_lagna: false,
             ..Default::default()
         };
         let g = calculate_chart(&gandhi).expect("Gandhi chart failed");
@@ -586,6 +592,7 @@ mod tests {
             ayanamsha: "Lahiri".to_string(),
             node_type: "Mean".to_string(),
             horary_seed: None,
+            sav_include_lagna: false,
             ..Default::default()
         };
         let v = calculate_chart(&vivek).expect("Vivekananda chart failed");
@@ -611,6 +618,7 @@ mod tests {
             ayanamsha: "Lahiri".to_string(),
             node_type: "Mean".to_string(),
             horary_seed: None,
+            sav_include_lagna: false,
             ..Default::default()
         };
         let e = calculate_chart(&einstein).expect("Einstein chart failed");
@@ -635,6 +643,7 @@ mod tests {
             ayanamsha: "Aryabhata".to_string(),
             node_type: "True".to_string(),
             horary_seed: None,
+            sav_include_lagna: false,
             ..Default::default()
         };
         let syd = calculate_chart(&sydney).expect("Sydney chart failed");
@@ -719,55 +728,47 @@ mod tests {
             node_type: "Mean".to_string(),
             ..Default::default()
         };
-        let def = calculate_chart(&amitabh_default).expect("default amitabh failed");
-        assert_eq!(def.panchanga.masa, "Ashwin");
-        assert_eq!(def.ashtakavarga.sav_total, 337);
-        assert_eq!(def.planets[7].dignity, "Neutral");
-        assert_eq!(def.classical_chakras.avakahada.gana, "Deva");
-        assert_eq!(def.classical_chakras.avakahada.yoni, "Mahisha (Buffalo)");
-        assert_eq!(def.classical_chakras.avakahada.nadi, "Antya");
-        assert_eq!(def.classical_chakras.avakahada.namakshar, "Re");
-        assert_eq!(def.classical_chakras.avakahada.paya_rashi, "Rajata (Silver)");
-        assert_eq!(def.classical_chakras.ghatak.masa, "Magha");
-        assert_eq!(def.classical_chakras.ghatak.vara, "Thursday");
-        assert_eq!(def.classical_chakras.ghatak.nakshatra, "Shatabhisha");
-        assert_eq!(def.classical_chakras.ghatak.lagna, "Meena (Pisces)");
-        assert_eq!(def.classical_chakras.tara.len(), 9);
-        assert_eq!(def.classical_chakras.tara[0].tara_name, "Janma");
-        assert_eq!(def.classical_chakras.tara[0].nakshatras[0], "Swati");
-        for a in &def.avasthas {
+        let arya = calculate_chart(&amitabh_default).expect("default amitabh failed");
+        assert_eq!(arya.panchanga.masa, "Ashwin");
+        assert_eq!(arya.ashtakavarga.sav_total, 386);
+        assert_eq!(arya.ashtakavarga.lagna_bav.unwrap(), [4, 3, 3, 7, 4, 4, 4, 5, 6, 2, 4, 3]);
+        assert_eq!(arya.planets[7].dignity, "Enemy"); // Rahu in Leo (4)
+        assert_eq!(arya.planets[8].dignity, "Neutral"); // Ketu in Aquarius (10)
+        assert!(arya.panchanga.sunrise.starts_with("06:02:"), "Expected CenterNoRefraction sunrise ~06:02:xx, got {}", arya.panchanga.sunrise);
+        assert_eq!(arya.dashas[0].mahadashas[0].end_date, "1955-01-20");
+        assert_eq!(arya.classical_chakras.avakahada.gana, "Deva");
+        assert_eq!(arya.classical_chakras.avakahada.yoni, "Mahisha (Buffalo)");
+        assert_eq!(arya.classical_chakras.avakahada.nadi, "Antya");
+        assert_eq!(arya.classical_chakras.avakahada.namakshar, "Re");
+        assert_eq!(arya.classical_chakras.avakahada.paya_rashi, "Rajata (Silver)");
+        assert_eq!(arya.classical_chakras.ghatak.masa, "Magha");
+        assert_eq!(arya.classical_chakras.ghatak.vara, "Thursday");
+        assert_eq!(arya.classical_chakras.ghatak.nakshatra, "Shatabhisha");
+        assert_eq!(arya.classical_chakras.ghatak.lagna, "Meena (Pisces)");
+        assert_eq!(arya.classical_chakras.tara.len(), 9);
+        assert_eq!(arya.classical_chakras.tara[0].tara_name, "Janma");
+        assert_eq!(arya.classical_chakras.tara[0].nakshatras[0], "Swati");
+        for a in &arya.avasthas {
             assert!(!a.lajjitadi.is_empty());
             assert!(!a.shayanadi.is_empty());
         }
 
         let mut amitabh_solar = amitabh_default.clone();
+        amitabh_solar.sunrise_mode = "CenterRefraction".to_string();
+        amitabh_solar.sav_include_lagna = false;
+        amitabh_solar.node_dignity_mode = "Neutral".to_string();
         amitabh_solar.dasha_year_mode = "Solar365".to_string();
         amitabh_solar.dasha_year_days = 365.2425;
         amitabh_solar.masa_mode = "Amanta".to_string();
         let sol = calculate_chart(&amitabh_solar).expect("solar amitabh failed");
-
-        let amitabh_arya = BirthData {
-            sunrise_mode: "CenterNoRefraction".to_string(),
-            dasha_year_days: 360.0,
-            dasha_year_mode: "Calendar360".to_string(),
-            masa_mode: "Purnimanta".to_string(),
-            sav_include_lagna: true,
-            node_dignity_mode: "Classical".to_string(),
-            ..amitabh_default.clone()
-        };
-        let arya = calculate_chart(&amitabh_arya).expect("aryabhatt-mode amitabh failed");
-        assert_eq!(arya.ashtakavarga.sav_total, 386);
-        assert_eq!(arya.ashtakavarga.lagna_bav.unwrap(), [4, 3, 3, 7, 4, 4, 4, 5, 6, 2, 4, 3]);
+        assert_eq!(sol.ashtakavarga.sav_total, 337);
+        assert_eq!(sol.planets[7].dignity, "Neutral");
         assert!(
-            arya.panchanga.sunrise > def.panchanga.sunrise && arya.panchanga.sunrise.starts_with("06:02:"),
-            "Expected CenterNoRefraction sunrise > {} (~06:02:xx), got {}",
-            def.panchanga.sunrise,
-            arya.panchanga.sunrise
+            arya.panchanga.sunrise > sol.panchanga.sunrise,
+            "Expected CenterNoRefraction sunrise ({}) > CenterRefraction ({})",
+            arya.panchanga.sunrise,
+            sol.panchanga.sunrise
         );
-        assert_eq!(arya.planets[7].dignity, "Enemy"); // Rahu in Leo (4)
-        assert_eq!(arya.planets[8].dignity, "Neutral"); // Ketu in Aquarius (10)
-        // Calendar360 matches Aryabhatt Demo 6.0 exact MD1 end date 1955-01-20 & differs from Solar365 on fractional periods
-        assert_eq!(arya.dashas[0].mahadashas[0].end_date, "1955-01-20");
         assert_ne!(
             arya.dashas[0].mahadashas[1].sub_periods[0].end_date,
             sol.dashas[0].mahadashas[1].sub_periods[0].end_date
@@ -921,5 +922,98 @@ mod tests {
                 assert_eq!(find_ad_end(&res, "Jupiter", "Jupiter"), "2027-10-07");
             }
         }
+    }
+
+    #[test]
+    fn test_barun_1999_and_2026_exact_aryabhatt_parity() {
+        let find_ad_end = |res: &ChartCalculationResponse, md_lord: &str, ad_lord: &str| -> String {
+            res.dashas[0]
+                .mahadashas
+                .iter()
+                .find(|m| m.lord == md_lord)
+                .unwrap()
+                .sub_periods
+                .iter()
+                .find(|a| a.lord == ad_lord)
+                .unwrap()
+                .end_date
+                .clone()
+        };
+
+        // 1. Barun Sengupta (1999-06-02 06:31:00, Kathmandu +05:45)
+        let barun = BirthData {
+            name: "Barun Sengupta".to_string(),
+            year: 1999,
+            month: 6,
+            day: 2,
+            hour: 6,
+            minute: 31,
+            second: 0,
+            tz_offset: 5.75,
+            latitude: 27.7017,
+            longitude: 85.3206,
+            altitude: 0.0,
+            place: "Kathmandu, Nepal".to_string(),
+            ..Default::default()
+        };
+        let b_res = calculate_chart(&barun).expect("barun chart failed");
+        let b_md1 = &b_res.dashas[0].mahadashas[0];
+        assert_eq!(b_md1.lord, "Venus");
+        assert_eq!(b_md1.end_date, "2013-03-02");
+        let b_bal = b_md1.balance_hms.as_deref().expect("barun missing balance_hms");
+        assert!(
+            b_bal.starts_with("13y 9m 0d 10:5") || b_bal.starts_with("13y 9m 0d 11:0") || b_bal.starts_with("13y 9m 0d 11:1"),
+            "Expected Barun balance_hms ~11:02:05 (within 15m), got {}",
+            b_bal
+        );
+        // Key ADs across Page 22 including the 3 midnight rollovers fixed by SE 1.50 Delta-T
+        assert_eq!(find_ad_end(&b_res, "Venus", "Mars"), "2000-05-02");
+        assert_eq!(find_ad_end(&b_res, "Venus", "Rahu"), "2003-05-02");
+        assert_eq!(find_ad_end(&b_res, "Venus", "Jupiter"), "2006-01-02");
+        assert_eq!(find_ad_end(&b_res, "Venus", "Saturn"), "2009-03-02");
+        assert_eq!(find_ad_end(&b_res, "Venus", "Mercury"), "2012-01-02");
+        assert_eq!(find_ad_end(&b_res, "Venus", "Ketu"), "2013-03-02");
+        assert_eq!(find_ad_end(&b_res, "Sun", "Sun"), "2013-06-20");
+        assert_eq!(find_ad_end(&b_res, "Sun", "Moon"), "2013-12-21");
+        assert_eq!(find_ad_end(&b_res, "Mars", "Mars"), "2029-07-30");
+        assert_eq!(find_ad_end(&b_res, "Rahu", "Rahu"), "2038-11-14");
+        assert_eq!(find_ad_end(&b_res, "Rahu", "Saturn"), "2044-02-13");
+        assert_eq!(find_ad_end(&b_res, "Rahu", "Sun"), "2051-08-14");
+        assert_eq!(find_ad_end(&b_res, "Saturn", "Saturn"), "2073-03-05");
+        assert_eq!(find_ad_end(&b_res, "Saturn", "Mars"), "2083-10-14");
+        assert_eq!(find_ad_end(&b_res, "Mercury", "Mercury"), "2091-07-30");
+
+        // 2. Test2026 (2026-06-15 12:00:00, Jaipur +05:30)
+        let t2026 = BirthData {
+            name: "Test2026".to_string(),
+            year: 2026,
+            month: 6,
+            day: 15,
+            hour: 12,
+            minute: 0,
+            second: 0,
+            tz_offset: 5.5,
+            latitude: 26.9167,
+            longitude: 75.8167,
+            altitude: 0.0,
+            place: "Jaipur, India".to_string(),
+            ..Default::default()
+        };
+        let t_res = calculate_chart(&t2026).expect("test2026 chart failed");
+        let t_md1 = &t_res.dashas[0].mahadashas[0];
+        assert_eq!(t_md1.lord, "Mars");
+        assert_eq!(t_md1.end_date, "2028-11-04");
+        let t_bal = t_md1.balance_hms.as_deref().expect("test2026 missing balance_hms");
+        assert!(
+            t_bal.starts_with("2y 4m 19d 08:4") || t_bal.starts_with("2y 4m 19d 08:5") || t_bal.starts_with("2y 4m 19d 09:0") || t_bal.starts_with("2y 4m 19d 09:1"),
+            "Expected Test2026 balance_hms ~08:59:41 (within 20m), got {}",
+            t_bal
+        );
+        // Aryabhatt Ayanamsha = 24°13'46" = 24.229444°
+        assert!(
+            (t_res.panchanga.ayanamsha_value - 24.229444).abs() < 0.001,
+            "Expected Test2026 ayanamsha ~24.229444, got {}",
+            t_res.panchanga.ayanamsha_value
+        );
     }
 }

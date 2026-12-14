@@ -5,7 +5,7 @@ use crate::constants::*;
 use crate::ephemeris::*;
 use crate::models::*;
 use crate::strengths::{
-    compute_ashtakavarga, compute_avasthas, compute_bhava_bala, compute_shadbala_with_mc,
+    compute_ashtakavarga_with_options, compute_avasthas, compute_bhava_bala, compute_shadbala_with_mc,
     compute_vimsopaka,
 };
 use crate::vargas::varga_rashi;
@@ -768,23 +768,28 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
                 DEFAULT_DAYS_PER_YEAR
             }
         });
-    let eph = make_ephemeris(&b.ayanamsha)?;
     let natal_jd = birth_to_jd_ut(b);
+    let eph = make_ephemeris_for_jd(&b.ayanamsha, natal_jd)?;
     let (natal_lagna, natal_planets, _) =
         compute_positions(&eph, natal_jd, b.latitude, b.longitude, &b.node_type)?;
     let (natal_sr, natal_ss) =
-        compute_sunrise_sunset(&eph, natal_jd, b.tz_offset, b.latitude, b.longitude, b.altitude);
+        compute_sunrise_sunset_mode(&eph, natal_jd, b.tz_offset, b.latitude, b.longitude, b.altitude, &b.sunrise_mode);
+    let ay_offset = if is_lahiri_ayanamsha(&b.ayanamsha) {
+        aryabhatt_lahiri_ayanamsha_offset_deg(natal_jd)
+    } else {
+        0.0
+    };
     let mc_sid = eph
         .houses_ex2(natal_jd, CalcFlags::SIDEREAL, b.latitude, b.longitude, HouseSystem::WholeSign)
         .ok()
-        .map(|h| normalize_deg(h.ascmc.mc));
+        .map(|h| normalize_deg(h.ascmc.mc - ay_offset));
     let natal_shadbala =
         compute_shadbala_with_mc(&natal_lagna, &natal_planets, natal_jd, natal_sr, natal_ss, mc_sid);
     let natal_chalit =
         compute_bhava_chalit(&eph, natal_jd, b.latitude, b.longitude, &natal_lagna, &natal_planets);
     let natal_bhava_bala =
         compute_bhava_bala(&natal_lagna, &natal_planets, &natal_shadbala, &natal_chalit);
-    let av = compute_ashtakavarga(&natal_lagna, &natal_planets);
+    let av = compute_ashtakavarga_with_options(&natal_lagna, &natal_planets, b.sav_include_lagna);
     let natal_moon = &natal_planets[1];
     let all_dashas = crate::dashas::compute_all_dashas(b, &natal_lagna, &natal_planets);
 
@@ -802,9 +807,10 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
         noon_ut,
         CalendarType::Gregorian,
     );
-    let (sr_jd, ss_jd) = compute_sunrise_sunset(&eph, day_jd, b.tz_offset, b.latitude, b.longitude, b.altitude);
+    let day_eph = make_ephemeris_for_jd(&b.ayanamsha, day_jd)?;
+    let (sr_jd, ss_jd) = compute_sunrise_sunset_mode(&day_eph, day_jd, b.tz_offset, b.latitude, b.longitude, b.altitude, &b.sunrise_mode);
     let (day_lagna, day_planets, ayanamsa) =
-        compute_positions(&eph, day_jd, b.latitude, b.longitude, &b.node_type)?;
+        compute_positions(&day_eph, day_jd, b.latitude, b.longitude, &b.node_type)?;
     let day_panchanga = compute_panchanga(
         day_jd,
         b.tz_offset,
@@ -887,10 +893,10 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
             noon_ut,
             CalendarType::Gregorian,
         );
-        let moon_res = eph
+        let moon_res = day_eph
             .calc_ut(jd, Body::Moon, CalcFlags::SIDEREAL)
             .map_err(|e| format!("Daily moon err: {e:?}"))?;
-        let sun_res = eph
+        let sun_res = day_eph
             .calc_ut(jd, Body::Sun, CalcFlags::SIDEREAL)
             .map_err(|e| format!("Daily sun err: {e:?}"))?;
         let m_lon = normalize_deg(moon_res.data[0]);
@@ -951,7 +957,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
         let (d_sr, d_ss) = if offset == 0 {
             (sr_jd, ss_jd)
         } else {
-            compute_sunrise_sunset(&eph, jd, b.tz_offset, b.latitude, b.longitude, b.altitude)
+            compute_sunrise_sunset_mode(&day_eph, jd, b.tz_offset, b.latitude, b.longitude, b.altitude, &b.sunrise_mode)
         };
         let d_wd = (((jd + b.tz_offset / 24.0) + 1.5).floor() as i64).rem_euclid(7) as usize;
         let d_rahu_seg = [8, 2, 7, 5, 6, 4, 3][d_wd] - 1;
@@ -1001,15 +1007,15 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
         let _mid_date = NaiveDate::from_ymd_opt(req.target_year, m, 15)
             .ok_or_else(|| format!("Invalid target year {}", req.target_year))?;
         let jd = swisseph::date::julday(req.target_year, m as i32, 15, noon_ut, CalendarType::Gregorian);
-        let sun_lon_m = eph
+        let sun_lon_m = day_eph
             .calc_ut(jd, Body::Sun, CalcFlags::SIDEREAL)
             .map_err(|e| format!("Monthly sun err: {e:?}"))?
             .data[0];
-        let jup_lon_m = eph
+        let jup_lon_m = day_eph
             .calc_ut(jd, Body::Jupiter, CalcFlags::SIDEREAL)
             .map_err(|e| format!("Monthly jupiter err: {e:?}"))?
             .data[0];
-        let sat_lon_m = eph
+        let sat_lon_m = day_eph
             .calc_ut(jd, Body::Saturn, CalcFlags::SIDEREAL)
             .map_err(|e| format!("Monthly saturn err: {e:?}"))?
             .data[0];

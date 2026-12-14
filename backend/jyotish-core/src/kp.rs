@@ -200,7 +200,7 @@ pub fn compute_kp_with_seed(
     horary_seed: Option<u16>,
 ) -> Result<KpResult, String> {
     // Authentic KP always uses Krishnamurti Ayanamsha regardless of chart's Lahiri/other display mode
-    let kp_eph = crate::ephemeris::make_ephemeris("KP")?;
+    let kp_eph = crate::ephemeris::make_ephemeris_for_jd("KP", jd_ut)?;
     let kp_ayanamsa = kp_eph
         .get_ayanamsa_ut(jd_ut, CalcFlags::empty())
         .map_err(|e| format!("KP ayanamsha error: {e:?}"))?;

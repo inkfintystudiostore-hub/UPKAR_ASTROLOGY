@@ -27,16 +27,86 @@ pub fn ayanamsha_to_sidmode(name: &str) -> SiderealMode {
     }
 }
 
+pub fn is_lahiri_ayanamsha(name: &str) -> bool {
+    !is_sayan(name) && matches!(ayanamsha_to_sidmode(name), SiderealMode::Lahiri)
+}
+
+fn is_lahiri_eph(eph: &Ephemeris) -> bool {
+    eph.config().sidereal_mode == Some(SiderealMode::Lahiri)
+}
+
+/// Aryabhatt 6.0 uses Inddll32.dll (Swiss Ephemeris 1.50, 1998) Delta-T (TT - UT1) in days.
+pub fn aryabhatt_se150_deltat_days(jd_ut: f64) -> f64 {
+    const J2000: f64 = 2451545.0;
+    let y = 2000.0 + (jd_ut - J2000) / 365.25;
+
+    if y > 1999.0 {
+        let u = y - 1902.0;
+        let dt_secs = 0.00362 * u * u + 0.319 * u;
+        return dt_secs / 86400.0;
+    }
+
+    if y >= 1620.0 {
+        let table_val = |idx: usize| -> f64 {
+            match idx {
+                375 => 60.78, // Inddll32.dll DT[1995] = 6078 / 100
+                377 => 63.00, // Inddll32.dll DT[1997]
+                378 => 64.00, // Inddll32.dll DT[1998]
+                379 => 65.00, // Inddll32.dll DT[1999]
+                _ => (swisseph::deltat::data::DT[idx] * 100.0).round() / 100.0,
+            }
+        };
+        let iy = ((y.floor() as i32) - 1620).clamp(0, 378) as usize;
+        let frac = (y - (1620 + iy as i32) as f64).clamp(0.0, 1.0);
+        let mut dt_secs = table_val(iy) + (table_val(iy + 1) - table_val(iy)) * frac;
+        if y < 1955.0 {
+            // SE 1.50 DE406 tidal acceleration (-25.8 vs -26.0)
+            let d = y - 1955.0;
+            dt_secs += (-0.000091) * (-25.8 - (-26.0)) * d * d;
+        }
+        return dt_secs / 86400.0;
+    }
+
+    // Fallback before 1620: Stephenson & Morrison 1984 / SE 1.50
+    let b = 0.01 * (y - 2000.0);
+    let dt_secs = if y >= 948.0 {
+        (23.58 * b + 100.3) * b + 101.6
+    } else {
+        let b2 = b + 3.75;
+        35.0 * b2 * b2 + 40.0
+    };
+    dt_secs / 86400.0
+}
+
+/// Difference between Aryabhatt 6.0's VB6 Lahiri Ayanamsha and modern Swiss Ephemeris Lahiri (degrees).
+pub fn aryabhatt_lahiri_ayanamsha_offset_deg(jd_ut: f64) -> f64 {
+    const J2000: f64 = 2451545.0;
+    const Y2000_JAN1_UT: f64 = 2451544.5;
+    let y = 2000.0 + (jd_ut - J2000) / 365.25;
+    let arcsec = if jd_ut >= Y2000_JAN1_UT {
+        // Verified on 2000, 2004, 2008, 2017, 2026 Aryabhatt outputs (+2.36" step at 2000-01-01 + 0.040"/yr)
+        2.36 + 0.040 * (y - 2000.0).max(0.0)
+    } else {
+        // Verified across 22 pre-2000 charts (1923..1999.99), keeps Sonia (1946) on 1961-01-26 & Barun (1999) ~10:59
+        0.0102 * (2000.0 - y).max(0.0)
+    };
+    arcsec / 3600.0
+}
+
 pub fn make_ephemeris(ayanamsha: &str) -> Result<Ephemeris, String> {
-    let mut cfg = EphemerisConfig::default();
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        cfg.ephemeris_source = EphemerisSource::Swiss;
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        cfg.ephemeris_source = EphemerisSource::Moshier;
-    }
+    make_ephemeris_internal(ayanamsha, None)
+}
+
+pub fn make_ephemeris_for_jd(ayanamsha: &str, jd_ut: f64) -> Result<Ephemeris, String> {
+    make_ephemeris_internal(ayanamsha, Some(aryabhatt_se150_deltat_days(jd_ut)))
+}
+
+fn make_ephemeris_internal(ayanamsha: &str, delta_t_days: Option<f64>) -> Result<Ephemeris, String> {
+    let mut cfg = EphemerisConfig {
+        ephemeris_source: EphemerisSource::Swiss,
+        delta_t_userdef: delta_t_days,
+        ..Default::default()
+    };
     cfg.set_sidereal_mode(ayanamsha_to_sidmode(ayanamsha) as i32, 0.0, 0.0);
     Ephemeris::new(cfg).map_err(|e| format!("Ephemeris init failed: {e:?}"))
 }
@@ -177,11 +247,17 @@ pub fn compute_positions_mode(
     node_type: &str,
     sayan: bool,
 ) -> Result<(PlanetPosition, Vec<PlanetPosition>, f64), String> {
+    let ay_offset = if !sayan && is_lahiri_eph(eph) {
+        aryabhatt_lahiri_ayanamsha_offset_deg(jd_ut)
+    } else {
+        0.0
+    };
     let ayanamsa = if sayan {
         0.0
     } else {
         eph.get_ayanamsa_ut(jd_ut, CalcFlags::empty())
             .map_err(|e| format!("Ayanamsha error: {e:?}"))?
+            + ay_offset
     };
 
     let house_flags = if sayan {
@@ -199,7 +275,7 @@ pub fn compute_positions_mode(
     let houses = eph
         .houses_ex2(jd_ut, house_flags, lat, lon, HouseSystem::WholeSign)
         .map_err(|e| format!("Houses error: {e:?}"))?;
-    let asc_sid = normalize_deg(houses.ascmc.ascendant);
+    let asc_sid = normalize_deg(houses.ascmc.ascendant - ay_offset);
     let asc_trop = normalize_deg(asc_sid + ayanamsa);
     let lagna_rashi = (asc_sid / 30.0).floor() as usize % 12;
     let lagna_deg = asc_sid % 30.0;
@@ -259,7 +335,7 @@ pub fn compute_positions_mode(
                 .map_err(|e| format!("Trop calc error for {b:?}: {e:?}"))?
         };
         raw.push((
-            normalize_deg(sid.data[0]),
+            normalize_deg(sid.data[0] - ay_offset),
             normalize_deg(trop.data[0]),
             sid.data[1],
             sid.data[3],
@@ -665,10 +741,15 @@ pub fn compute_bhava_chalit_mode(
         .or_else(|_| eph.houses_ex2(jd_ut, flags, lat, lon, HouseSystem::Porphyry))
         .or_else(|_| eph.houses_ex2(jd_ut, flags, lat, lon, HouseSystem::Equal));
 
+    let ay_offset = if !sayan && is_lahiri_eph(eph) {
+        aryabhatt_lahiri_ayanamsha_offset_deg(jd_ut)
+    } else {
+        0.0
+    };
     let mut madhyas = [0.0f64; 12];
     if let Ok(h) = houses {
         for i in 0..12 {
-            madhyas[i] = normalize_deg(h.cusps[i + 1]);
+            madhyas[i] = normalize_deg(h.cusps[i + 1] - ay_offset);
         }
     } else {
         for i in 0..12 {

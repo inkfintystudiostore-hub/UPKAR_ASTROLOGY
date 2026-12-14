@@ -72,9 +72,12 @@ const DEFAULT_BIRTH: BirthData = {
   place: "Asansol, India",
   ayanamsha: "Lahiri",
   node_type: "Mean",
+  sunrise_mode: "CenterNoRefraction",
   dasha_year_days: 360,
   dasha_year_mode: "Calendar360",
   masa_mode: "Purnimanta",
+  sav_include_lagna: true,
+  node_dignity_mode: "Classical",
 };
 
 type TabKey =
@@ -195,12 +198,13 @@ export const App: React.FC = () => {
   }, [birth, screen]);
 
   const handleApplyBirth = async (next: BirthData, saveToLibrary: boolean) => {
-    setBirth(next);
+    const clean = normalizeBirthData(next);
+    setBirth(clean);
     if (saveToLibrary) {
-      const updated = [next, ...savedCharts.filter((c) => c.name !== next.name)].slice(0, 50);
+      const updated = [clean, ...savedCharts.filter((c) => c.name !== clean.name)].slice(0, 50);
       setSavedCharts(updated);
       localStorage.setItem("upkar_saved_charts", JSON.stringify(updated));
-      saveDiskChart(next).catch(() => {});
+      saveDiskChart(clean).catch(() => {});
     }
     setShowBirthModal(false);
     setActiveTab("today");

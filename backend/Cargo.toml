@@ -1,3 +1,6 @@
 [workspace]
 members = ["jyotish-core", "jyotish-server", "jyotish-wasm"]
 resolver = "2"
+
+[patch.crates-io]
+memmap2 = { path = "memmap2-shim" }

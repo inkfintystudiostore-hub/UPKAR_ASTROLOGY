@@ -1,5 +1,5 @@
-const CACHE_NAME = "upkar-astrology-v7";
-const CORE_ASSETS = ["/", "/index.html", "/manifest.json", "/jyotish.wasm?v=7", "/brand/lotus.png"];
+const CACHE_NAME = "upkar-astrology-v8";
+const CORE_ASSETS = ["/", "/index.html", "/manifest.json", "/jyotish.wasm?v=8", "/brand/lotus.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

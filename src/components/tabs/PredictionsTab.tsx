@@ -125,9 +125,7 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
   const now = new Date();
   const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const [focusDate, setFocusDate] = useState(localToday);
-  const [dashaYearDays, setDashaYearDays] = useState<number>(() =>
-    birth.dasha_year_mode === "Solar365" ? 365.2425 : (birth.dasha_year_days ?? 360)
-  );
+  const dashaYearDays = 360;
   const [nameDraft, setNameDraft] = useState(birth.name);
   const [data, setData] = useState<PredictionResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -141,7 +139,6 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
   useEffect(() => {
     setNameDraft(birth.name);
     setSelectedAge(computeExactAge(birth, new Date()));
-    setDashaYearDays(birth.dasha_year_mode === "Solar365" ? 365.2425 : (birth.dasha_year_days ?? 360));
   }, [birth]);
 
   const load = async () => {
@@ -223,16 +220,9 @@ export const PredictionsTab: React.FC<Props> = ({ birth, readerMode, onRenamePer
               Forecast Date:
             </label>
             <input type="date" value={focusDate} onChange={(e) => setFocusDate(e.target.value)} />
-            <select
-              value={String(dashaYearDays)}
-              onChange={(e) => setDashaYearDays(Number(e.target.value))}
-              title="Dasha Year Length Convention"
-              style={{ fontSize: 11.5 }}
-            >
-              <option value="360">Dasha Yr: 360d Cal (Aryabhatt)</option>
-              <option value="365.2425">Dasha Yr: 365.24d (Gregorian)</option>
-              <option value="365.25636">Dasha Yr: 365.26d (Sidereal)</option>
-            </select>
+            <span className="badge" style={{ fontSize: 11 }} title="Aryabhatt 6.0 Standard 360-day Calendar Dasha">
+              360d Cal (Aryabhatt)
+            </span>
             <button className="btn btn-sm" onClick={load} disabled={loading}>
               {loading ? "Updating..." : "Refresh"}
             </button>

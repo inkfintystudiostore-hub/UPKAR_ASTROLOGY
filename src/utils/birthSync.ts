@@ -1,17 +1,4 @@
-import type { AyanamshaType, BirthData, DashaYearMode, MasaMode } from "../types/jyotish";
-
-const VALID_AYANAMSHAS: AyanamshaType[] = [
-  "Lahiri",
-  "TrueChitra",
-  "Raman",
-  "KP",
-  "Yukteswar",
-  "FaganBradley",
-  "PushyaPaksha",
-  "Aryabhata",
-  "SuryaSiddhanta",
-  "Sayan",
-];
+import type { BirthData } from "../types/jyotish";
 
 export function daysInMonth(year: number, month: number): number {
   const y = Math.max(1800, Math.min(2200, Math.round(year) || 2000));
@@ -20,8 +7,8 @@ export function daysInMonth(year: number, month: number): number {
 }
 
 /**
- * Canonicalize BirthData so the exact same numeric payload is sent to Rust/WASM
- * on every phone, tablet, and desktop regardless of OS locale or browser timezone.
+ * Canonicalize BirthData to Aryabhatt 6.0 exact calculation standards
+ * so every phone, tablet, and desktop computes the exact same chart.
  */
 export function normalizeBirthData(b: BirthData): BirthData {
   const year = Math.max(1800, Math.min(2200, Math.round(Number(b.year) || 2000)));
@@ -35,17 +22,6 @@ export function normalizeBirthData(b: BirthData): BirthData {
   const longitude = Number(Math.max(-180, Math.min(180, Number.isFinite(b.longitude) ? b.longitude : 86.9524)).toFixed(4));
   const tz_offset = Number(Math.max(-12, Math.min(14, Number.isFinite(b.tz_offset) ? b.tz_offset : 5.5)).toFixed(2));
   const altitude = Math.round(Number.isFinite(b.altitude) ? Number(b.altitude) : 0);
-  const ayanamsha: AyanamshaType = VALID_AYANAMSHAS.includes(b.ayanamsha) ? b.ayanamsha : "Lahiri";
-  const node_type: "Mean" | "True" = b.node_type === "True" ? "True" : "Mean";
-
-  const dasha_year_mode: DashaYearMode =
-    b.dasha_year_mode === "Solar365" || b.dasha_year_mode === "Savana360" || b.dasha_year_mode === "Calendar360"
-      ? b.dasha_year_mode
-      : b.dasha_year_days === 365.2425
-        ? "Solar365"
-        : "Calendar360";
-  const dasha_year_days = dasha_year_mode === "Solar365" ? 365.2425 : 360;
-  const masa_mode: MasaMode = b.masa_mode === "Amanta" ? "Amanta" : "Purnimanta";
 
   return {
     name: (b.name || "").trim() || "Native Chart",
@@ -62,18 +38,15 @@ export function normalizeBirthData(b: BirthData): BirthData {
     place:
       (b.place || "").trim() ||
       `${Math.abs(latitude).toFixed(4)}°${latitude >= 0 ? "N" : "S"}, ${Math.abs(longitude).toFixed(4)}°${longitude >= 0 ? "E" : "W"}`,
-    ayanamsha,
-    node_type,
+    ayanamsha: "Lahiri",
+    node_type: "Mean",
     ...(b.horary_seed ? { horary_seed: b.horary_seed } : {}),
-    sunrise_mode:
-      b.sunrise_mode === "UpperLimbRefraction" || b.sunrise_mode === "CenterNoRefraction"
-        ? b.sunrise_mode
-        : "CenterRefraction",
-    dasha_year_days,
-    dasha_year_mode,
-    masa_mode,
-    sav_include_lagna: Boolean(b.sav_include_lagna),
-    node_dignity_mode: b.node_dignity_mode === "Classical" ? "Classical" : "Neutral",
+    sunrise_mode: "CenterNoRefraction",
+    dasha_year_days: 360,
+    dasha_year_mode: "Calendar360",
+    masa_mode: "Purnimanta",
+    sav_include_lagna: true,
+    node_dignity_mode: "Classical",
   };
 }
 
@@ -125,8 +98,8 @@ export function decodeBirthFromUrl(): BirthData | null {
       tz_offset: Number.isFinite(tz) ? tz : 5.5,
       altitude: 0,
       place: params.get("p") || "Asansol, India",
-      ayanamsha: (params.get("ay") as AyanamshaType) || "Lahiri",
-      node_type: params.get("nd") === "True" ? "True" : "Mean",
+      ayanamsha: "Lahiri",
+      node_type: "Mean",
     });
   } catch {
     return null;

@@ -31,13 +31,13 @@ fn gochara_rules(p_idx: usize) -> &'static [(usize, usize)] {
 }
 
 pub fn compute_transit_and_muhurta(req: &TransitRequest) -> Result<TransitAndMuhurtaResponse, String> {
-    let eph = make_ephemeris(&req.birth_data.ayanamsha)?;
     let sayan = is_sayan(&req.birth_data.ayanamsha);
 
     // Natal chart
     let natal_jd = birth_to_jd_ut(&req.birth_data);
+    let natal_eph = make_ephemeris_for_jd(&req.birth_data.ayanamsha, natal_jd)?;
     let (natal_lagna, natal_planets, _) = compute_positions_mode(
-        &eph,
+        &natal_eph,
         natal_jd,
         req.birth_data.latitude,
         req.birth_data.longitude,
@@ -50,6 +50,7 @@ pub fn compute_transit_and_muhurta(req: &TransitRequest) -> Result<TransitAndMuh
     // Transit moment
     let ut_hrs = req.hour as f64 + req.minute as f64 / 60.0 - req.tz_offset;
     let t_jd = swisseph::date::julday(req.year, req.month as i32, req.day as i32, ut_hrs, CalendarType::Gregorian);
+    let eph = make_ephemeris_for_jd(&req.birth_data.ayanamsha, t_jd)?;
     let (t_lagna, t_planets, ayanamsa) =
         compute_positions_mode(&eph, t_jd, req.latitude, req.longitude, &req.birth_data.node_type, sayan)?;
     let (sr_jd, ss_jd) = compute_sunrise_sunset(&eph, t_jd, req.tz_offset, req.latitude, req.longitude, 0.0);
@@ -278,8 +279,8 @@ pub fn compute_transit_and_muhurta(req: &TransitRequest) -> Result<TransitAndMuh
 
 /// Tajaka Varshaphala (Annual Solar Return chart)
 pub fn compute_varshaphala(req: &VarshaphalaRequest) -> Result<VarshaphalaResponse, String> {
-    let eph = make_ephemeris(&req.birth_data.ayanamsha)?;
     let natal_jd = birth_to_jd_ut(&req.birth_data);
+    let eph = make_ephemeris_for_jd(&req.birth_data.ayanamsha, natal_jd)?;
     let (natal_lagna, natal_planets, _) = compute_positions(
         &eph,
         natal_jd,
@@ -292,13 +293,19 @@ pub fn compute_varshaphala(req: &VarshaphalaRequest) -> Result<VarshaphalaRespon
 
     // Initial guess: natal_jd + age * sidereal year (365.256363)
     let mut jd = natal_jd + age as f64 * 365.256363;
+    let v_eph = make_ephemeris_for_jd(&req.birth_data.ayanamsha, jd)?;
+    let ay_offset = if is_lahiri_ayanamsha(&req.birth_data.ayanamsha) {
+        aryabhatt_lahiri_ayanamsha_offset_deg(jd)
+    } else {
+        0.0
+    };
 
     // Newton-Raphson refinement until Sun's sidereal longitude matches natal Sun within 1e-6 deg
     for _ in 0..12 {
-        let res = eph
+        let res = v_eph
             .calc_ut(jd, Body::Sun, CalcFlags::SPEED | CalcFlags::SIDEREAL)
             .map_err(|e| format!("Solar return calc error: {e:?}"))?;
-        let cur_lon = normalize_deg(res.data[0]);
+        let cur_lon = normalize_deg(res.data[0] - ay_offset);
         let speed = res.data[3].max(0.9);
         let mut diff = target_sun_lon - cur_lon;
         if diff > 180.0 {
@@ -314,7 +321,7 @@ pub fn compute_varshaphala(req: &VarshaphalaRequest) -> Result<VarshaphalaRespon
     }
 
     let (v_lagna, v_planets, _) = compute_positions(
-        &eph,
+        &v_eph,
         jd,
         req.birth_data.latitude,
         req.birth_data.longitude,

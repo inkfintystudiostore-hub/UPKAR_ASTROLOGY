@@ -955,8 +955,8 @@ pub fn compute_dasha_sublevels(req: &DashaSublevelRequest) -> Result<DashaSublev
     };
 
     let reading = if let (Some(b), Some(md), Some(ad)) = (&req.birth_data, &req.md_lord, &req.ad_lord) {
-        let eph = crate::ephemeris::make_ephemeris(&b.ayanamsha)?;
         let jd = birth_to_jd_ut(b);
+        let eph = crate::ephemeris::make_ephemeris_for_jd(&b.ayanamsha, jd)?;
         let (lagna, planets, _) =
             crate::ephemeris::compute_positions(&eph, jd, b.latitude, b.longitude, &b.node_type)?;
         let (sr, ss) = crate::ephemeris::compute_sunrise_sunset(
