@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { importJhdFile } from "../services/api";
 import type { AyanamshaType, BirthData } from "../types/jyotish";
+import { normalizeBirthData } from "../utils/birthSync";
+import { DateTimeFields } from "./DateTimeFields";
 import { LocationPicker } from "./LocationPicker";
 
 interface Props {
@@ -31,12 +33,12 @@ export const OpeningIntake: React.FC<Props> = ({
   onQuickPrashna,
 }) => {
   const [name, setName] = useState(initial.name === "India Independence" ? "" : initial.name);
-  const [dateStr, setDateStr] = useState(
-    `${initial.year}-${String(initial.month).padStart(2, "0")}-${String(initial.day).padStart(2, "0")}`
-  );
-  const [timeStr, setTimeStr] = useState(
-    `${String(initial.hour).padStart(2, "0")}:${String(initial.minute).padStart(2, "0")}:${String(initial.second).padStart(2, "0")}`
-  );
+  const [year, setYear] = useState(initial.year);
+  const [month, setMonth] = useState(initial.month);
+  const [day, setDay] = useState(initial.day);
+  const [hour, setHour] = useState(initial.hour);
+  const [minute, setMinute] = useState(initial.minute);
+  const [second, setSecond] = useState(initial.second);
   const [place, setPlace] = useState(initial.place);
   const [latitude, setLatitude] = useState(initial.latitude);
   const [longitude, setLongitude] = useState(initial.longitude);
@@ -49,39 +51,30 @@ export const OpeningIntake: React.FC<Props> = ({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const [yNum, mNum, dNum] = dateStr.split("-").map(Number);
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const tParts = timeStr.split(":").map(Number);
-    const hh = tParts[0] || 0;
-    const mm = tParts[1] || 0;
-    const ss = tParts[2] || 0;
-
-    if (!yNum || !mNum || !dNum) {
-      setErr("Please enter a valid date of birth.");
+    if (!year || year < 1800 || year > 2200) {
+      setErr("Please enter a valid 4-digit birth year (1800–2200).");
       return;
     }
 
     onSubmit(
-      {
+      normalizeBirthData({
         name: name.trim() || "Native Chart",
-        year: yNum,
-        month: mNum,
-        day: dNum,
-        hour: hh,
-        minute: mm,
-        second: ss,
+        year,
+        month,
+        day,
+        hour: unknownTime ? 12 : hour,
+        minute: unknownTime ? 0 : minute,
+        second: unknownTime ? 0 : second,
         tz_offset: tzOffset,
         latitude,
         longitude,
         altitude,
-        place:
-          place.trim() ||
-          `${Math.abs(latitude).toFixed(4)}°${latitude >= 0 ? "N" : "S"}, ${Math.abs(longitude).toFixed(4)}°${longitude >= 0 ? "E" : "W"}`,
+        place,
         ayanamsha,
         node_type: nodeType,
-      },
+      }),
       saveToLib
     );
   };
@@ -155,64 +148,36 @@ export const OpeningIntake: React.FC<Props> = ({
           )}
 
           <form onSubmit={handleSubmit}>
-            <div className="intake-form-grid" style={{ marginBottom: 12 }}>
-              <div className="form-field" style={{ gridColumn: "span 2" }}>
-                <label>Person&apos;s Full Name</label>
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Aarav Sengupta"
-                  autoFocus
-                  style={{ fontSize: 14.5, padding: "8px 12px", fontWeight: 500 }}
-                />
-              </div>
-
-              <div className="form-field">
-                <label>Date of Birth</label>
-                <input
-                  type="date"
-                  value={dateStr}
-                  onChange={(e) => setDateStr(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="form-field">
-                <label>Time of Birth (24h · HH:MM:SS)</label>
-                <input
-                  type="time"
-                  step="1"
-                  value={unknownTime ? "12:00:00" : timeStr}
-                  disabled={unknownTime}
-                  onChange={(e) => setTimeStr(e.target.value)}
-                  required={!unknownTime}
-                />
-                <label
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 5,
-                    marginTop: 5,
-                    fontSize: 11.5,
-                    color: "var(--text-secondary)",
-                    textTransform: "none",
-                    fontWeight: 500,
-                    cursor: "pointer",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={unknownTime}
-                    onChange={(e) => {
-                      const next = e.target.checked;
-                      setUnknownTime(next);
-                      if (next) setTimeStr("12:00:00");
-                    }}
-                  />
-                  Don&apos;t know exact time (uses 12:00 PM Moon Chart)
-                </label>
-              </div>
+            <div className="form-field" style={{ marginBottom: 12 }}>
+              <label>Person&apos;s Full Name</label>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Aarav Sengupta"
+                autoFocus
+                style={{ fontSize: 14.5, padding: "8px 12px", fontWeight: 500 }}
+              />
             </div>
+
+            <DateTimeFields
+              year={year}
+              month={month}
+              day={day}
+              hour={hour}
+              minute={minute}
+              second={second}
+              unknownTime={unknownTime}
+              onToggleUnknownTime={setUnknownTime}
+              showSeconds={showAdvanced}
+              onChange={(dt) => {
+                setYear(dt.year);
+                setMonth(dt.month);
+                setDay(dt.day);
+                setHour(dt.hour);
+                setMinute(dt.minute);
+                setSecond(dt.second);
+              }}
+            />
 
             {/* Advanced 30,000+ Global Atlas + Manual Lat / Lon / Altitude / TZ */}
             <div style={{ marginBottom: 12 }}>
@@ -222,9 +187,9 @@ export const OpeningIntake: React.FC<Props> = ({
                 longitude={longitude}
                 altitude={altitude}
                 tzOffset={tzOffset}
-                year={yNum || 2000}
-                month={mNum || 1}
-                day={dNum || 1}
+                year={year || 2000}
+                month={month || 1}
+                day={day || 1}
                 onChange={(loc) => {
                   setPlace(loc.place);
                   setLatitude(loc.latitude);

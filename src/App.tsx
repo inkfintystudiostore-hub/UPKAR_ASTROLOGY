@@ -54,6 +54,7 @@ import { buildConsultationWhatsAppUrl } from "./utils/whatsapp";
 import { UI_STRINGS, type AppLang } from "./utils/i18n";
 import { PRICING_CONFIG } from "./config/pricing";
 import { clearUnlock, grantUnlock, isReaderUnlocked, processUrlAutoUnlock } from "./utils/accessGate";
+import { decodeBirthFromUrl, normalizeBirthData, syncBirthToUrl } from "./utils/birthSync";
 
 const DEFAULT_BIRTH: BirthData = {
   name: "Native Chart",
@@ -103,8 +104,9 @@ function shiftBirthSeconds(b: BirthData, deltaSec: number): BirthData {
 }
 
 export const App: React.FC = () => {
-  const [screen, setScreen] = useState<"intake" | "workspace">("intake");
-  const [birth, setBirth] = useState<BirthData>(DEFAULT_BIRTH);
+  const urlBirth = useRef<BirthData | null>(decodeBirthFromUrl());
+  const [screen, setScreen] = useState<"intake" | "workspace">(() => (urlBirth.current ? "workspace" : "intake"));
+  const [birth, setBirth] = useState<BirthData>(() => urlBirth.current || DEFAULT_BIRTH);
   const [savedCharts, setSavedCharts] = useState<BirthData[]>([]);
   const [chartData, setChartData] = useState<ChartCalculationResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -154,11 +156,13 @@ export const App: React.FC = () => {
   }, []);
 
   const runCalc = async (b: BirthData) => {
+    const clean = normalizeBirthData(b);
+    syncBirthToUrl(clean);
     const reqId = ++calcSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      const res = await calculateChart(b);
+      const res = await calculateChart(clean);
       if (reqId === calcSeqRef.current) {
         setChartData(res);
       }

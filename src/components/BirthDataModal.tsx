@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { importJhdFile } from "../services/api";
 import type { AyanamshaType, BirthData } from "../types/jyotish";
+import { normalizeBirthData } from "../utils/birthSync";
+import { DateTimeFields } from "./DateTimeFields";
 import { LocationPicker } from "./LocationPicker";
 
 interface Props {
@@ -64,33 +66,7 @@ export const BirthDataModal: React.FC<Props> = ({
     }
   };
 
-  const sanitizeForm = (f: BirthData): BirthData => {
-    const year = Math.max(1800, Math.min(2200, Math.round(Number(f.year) || 2000)));
-    const month = Math.max(1, Math.min(12, Math.round(Number(f.month) || 1)));
-    const maxDay = new Date(year, month, 0).getDate();
-    const day = Math.max(1, Math.min(maxDay, Math.round(Number(f.day) || 1)));
-    const hour = Math.max(0, Math.min(23, Math.round(Number(f.hour) || 0)));
-    const minute = Math.max(0, Math.min(59, Math.round(Number(f.minute) || 0)));
-    const second = Math.max(0, Math.min(59, Math.round(Number(f.second) || 0)));
-    const latitude = Math.max(-90, Math.min(90, Number.isFinite(f.latitude) ? f.latitude : 0));
-    const longitude = Math.max(-180, Math.min(180, Number.isFinite(f.longitude) ? f.longitude : 0));
-    const tz_offset = Math.max(-12, Math.min(14, Number.isFinite(f.tz_offset) ? f.tz_offset : 0));
-    const altitude = Number.isFinite(f.altitude) ? f.altitude : 0;
-    return {
-      ...f,
-      name: f.name.trim() || "Native Chart",
-      year,
-      month,
-      day,
-      hour,
-      minute,
-      second,
-      latitude,
-      longitude,
-      tz_offset,
-      altitude,
-    };
-  };
+  const sanitizeForm = (f: BirthData): BirthData => normalizeBirthData(f);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -194,32 +170,16 @@ export const BirthDataModal: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="form-grid" style={{ marginBottom: 12 }}>
-            <div className="form-field">
-              <label>Year</label>
-              <input type="number" value={form.year} onChange={(e) => setForm({ ...form, year: Number(e.target.value) })} />
-            </div>
-            <div className="form-field">
-              <label>Month (1–12)</label>
-              <input type="number" min={1} max={12} value={form.month} onChange={(e) => setForm({ ...form, month: Number(e.target.value) })} />
-            </div>
-            <div className="form-field">
-              <label>Day (1–31)</label>
-              <input type="number" min={1} max={31} value={form.day} onChange={(e) => setForm({ ...form, day: Number(e.target.value) })} />
-            </div>
-            <div className="form-field">
-              <label>Hour (0–23)</label>
-              <input type="number" min={0} max={23} value={form.hour} onChange={(e) => setForm({ ...form, hour: Number(e.target.value) })} />
-            </div>
-            <div className="form-field">
-              <label>Minute (0–59)</label>
-              <input type="number" min={0} max={59} value={form.minute} onChange={(e) => setForm({ ...form, minute: Number(e.target.value) })} />
-            </div>
-            <div className="form-field">
-              <label>Second (0–59)</label>
-              <input type="number" min={0} max={59} value={form.second} onChange={(e) => setForm({ ...form, second: Number(e.target.value) })} />
-            </div>
-          </div>
+          <DateTimeFields
+            year={form.year}
+            month={form.month}
+            day={form.day}
+            hour={form.hour}
+            minute={form.minute}
+            second={form.second}
+            showSeconds={true}
+            onChange={(dt) => setForm({ ...form, ...dt })}
+          />
 
           {/* 30,000+ Global Atlas + Manual Latitude / Longitude / Altitude / TZ */}
           <div style={{ marginBottom: 12 }}>
