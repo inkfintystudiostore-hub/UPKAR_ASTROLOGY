@@ -84,11 +84,11 @@ pub fn aryabhatt_lahiri_ayanamsha_offset_deg(jd_ut: f64) -> f64 {
     const Y2000_JAN1_UT: f64 = 2451544.5;
     let y = 2000.0 + (jd_ut - J2000) / 365.25;
     let arcsec = if jd_ut >= Y2000_JAN1_UT {
-        // Verified on 2000, 2004, 2008, 2017, 2026 Aryabhatt outputs (+2.36" step at 2000-01-01 + 0.040"/yr)
-        2.36 + 0.040 * (y - 2000.0).max(0.0)
+        // Verified on 2000, 2004, 2008, 2017, 2026 Aryabhatt outputs (+2.38" step at 2000-01-01 + 0.033"/yr)
+        2.38 + 0.033 * (y - 2000.0).max(0.0)
     } else {
-        // Verified across 22 pre-2000 charts (1923..1999.99), keeps Sonia (1946) on 1961-01-26 & Barun (1999) ~10:59
-        0.0102 * (2000.0 - y).max(0.0)
+        // Verified across 22 pre-2000 charts (1923..1999.99): Barun (1999) <1m, Sonia (1946) <1m
+        0.012 + 0.0101 * (2000.0 - y).max(0.0)
     };
     arcsec / 3600.0
 }

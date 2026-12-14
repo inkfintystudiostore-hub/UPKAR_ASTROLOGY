@@ -11,7 +11,7 @@ let wasmPromise: Promise<JyotishWasmExports> | null = null;
 async function getWasm(): Promise<JyotishWasmExports> {
   if (!wasmPromise) {
     wasmPromise = (async () => {
-      const resp = await fetch("/jyotish.wasm?v=9");
+      const resp = await fetch("/jyotish.wasm?v=10");
       if (!resp.ok) {
         throw new Error(`Failed to load /jyotish.wasm (${resp.status})`);
       }
