@@ -28,6 +28,12 @@ pub struct BirthData {
     /// Dasha year length in days (365.2425 default, or 360.0 Savana)
     #[serde(default = "default_dasha_year_days")]
     pub dasha_year_days: f64,
+    /// Dasha year calculation mode: "Calendar360" (Aryabhatt default), "Solar365", or "Savana360"
+    #[serde(default = "default_dasha_year_mode")]
+    pub dasha_year_mode: String,
+    /// Lunar month (Masa) convention: "Purnimanta" (North Indian / Aryabhatt) or "Amanta" (South Indian)
+    #[serde(default = "default_masa_mode")]
+    pub masa_mode: String,
     /// Whether to include Lagna BAV (+49) in Sarvashtakavarga (386 vs 337)
     #[serde(default)]
     pub sav_include_lagna: bool,
@@ -49,11 +55,28 @@ fn default_sunrise_mode() -> String {
 }
 
 fn default_dasha_year_days() -> f64 {
-    365.2425
+    360.0
+}
+
+fn default_dasha_year_mode() -> String {
+    "Calendar360".to_string()
+}
+
+fn default_masa_mode() -> String {
+    "Purnimanta".to_string()
 }
 
 fn default_node_dignity_mode() -> String {
     "Neutral".to_string()
+}
+
+impl BirthData {
+    pub fn effective_dasha_year_mode(&self) -> &str {
+        match self.dasha_year_mode.as_str() {
+            "Solar365" | "Savana360" | "Calendar360" => self.dasha_year_mode.as_str(),
+            _ => "Calendar360",
+        }
+    }
 }
 
 impl Default for BirthData {
@@ -76,6 +99,8 @@ impl Default for BirthData {
             horary_seed: None,
             sunrise_mode: default_sunrise_mode(),
             dasha_year_days: default_dasha_year_days(),
+            dasha_year_mode: default_dasha_year_mode(),
+            masa_mode: default_masa_mode(),
             sav_include_lagna: false,
             node_dignity_mode: default_node_dignity_mode(),
         }
@@ -183,6 +208,12 @@ pub struct DashaPeriod {
     #[serde(default)]
     pub end_jd: f64,
     pub duration_years: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_start_yr: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_end_yr: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub balance_hms: Option<String>,
     pub is_current: bool,
     pub sub_periods: Vec<DashaPeriod>,
 }
@@ -197,6 +228,12 @@ pub struct DashaSublevelRequest {
     pub birth_data: Option<BirthData>,
     pub md_lord: Option<String>,
     pub ad_lord: Option<String>,
+    #[serde(default)]
+    pub pd_raw_start_yr: Option<f64>,
+    #[serde(default)]
+    pub pd_raw_end_yr: Option<f64>,
+    #[serde(default)]
+    pub dasha_year_mode: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

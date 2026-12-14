@@ -85,6 +85,9 @@ export const AryabhattDashaBooklet: React.FC<Props> = ({
       birth_data: data.birth_data,
       md_lord: effectivePd.mdLord,
       ad_lord: effectivePd.adLord,
+      pd_raw_start_yr: effectivePd.pd.raw_start_yr,
+      pd_raw_end_yr: effectivePd.pd.raw_end_yr,
+      dasha_year_mode: data.birth_data.dasha_year_mode,
     })
       .then((res) => {
         if (cancelled) return;
@@ -116,7 +119,7 @@ export const AryabhattDashaBooklet: React.FC<Props> = ({
   const bhogyaText = formatBalanceDasha(
     system.mahadashas[0],
     lang,
-    data.birth_data.dasha_year_days ?? 365.2425
+    data.birth_data.dasha_year_days ?? 360
   );
   const chain = data.active_dasha_chain;
 
@@ -226,7 +229,7 @@ export const AryabhattDashaBooklet: React.FC<Props> = ({
             className={`btn btn-sm ${mode === "sookshma" ? "btn-active" : ""}`}
             onClick={() => setMode("sookshma")}
           >
-            {lang === "hi" ? "सूक्ष्म व प्राण" : lang === "bn" ? "সূক্ষ্ম ও প্রাণ" : "Sookshma & Prana"}
+            {lang === "hi" ? "सूक्ष्म (विदशा) व प्राण" : lang === "bn" ? "সূক্ষ্ম (বিদশা) ও প্রাণ" : "Sookshma (Vidasha) & Prana"}
           </button>
         </div>
       </div>
@@ -506,7 +509,7 @@ const SookshmaPranaLedger: React.FC<SookshmaProps> = ({
       <div className="arya-varga-grid">
         <div>
           <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 4, color: "#1B5E20" }}>
-            Sookshma Dasha (Click row for Prana)
+            {lang === "hi" ? "सूक्ष्म (विदशा) — प्राण हेतु पंक्ति चुनें" : lang === "bn" ? "সূক্ষ্ম (বিদশা) — প্রাণের জন্য ক্লিক করুন" : "Sookshma (Vidasha) — Click row for Prana"}
           </div>
           <table className="arya-table">
             <thead>

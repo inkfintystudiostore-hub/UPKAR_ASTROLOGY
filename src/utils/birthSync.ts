@@ -1,4 +1,4 @@
-import type { AyanamshaType, BirthData } from "../types/jyotish";
+import type { AyanamshaType, BirthData, DashaYearMode, MasaMode } from "../types/jyotish";
 
 const VALID_AYANAMSHAS: AyanamshaType[] = [
   "Lahiri",
@@ -38,6 +38,15 @@ export function normalizeBirthData(b: BirthData): BirthData {
   const ayanamsha: AyanamshaType = VALID_AYANAMSHAS.includes(b.ayanamsha) ? b.ayanamsha : "Lahiri";
   const node_type: "Mean" | "True" = b.node_type === "True" ? "True" : "Mean";
 
+  const dasha_year_mode: DashaYearMode =
+    b.dasha_year_mode === "Solar365" || b.dasha_year_mode === "Savana360" || b.dasha_year_mode === "Calendar360"
+      ? b.dasha_year_mode
+      : b.dasha_year_days === 365.2425
+        ? "Solar365"
+        : "Calendar360";
+  const dasha_year_days = dasha_year_mode === "Solar365" ? 365.2425 : 360;
+  const masa_mode: MasaMode = b.masa_mode === "Amanta" ? "Amanta" : "Purnimanta";
+
   return {
     name: (b.name || "").trim() || "Native Chart",
     year,
@@ -60,7 +69,9 @@ export function normalizeBirthData(b: BirthData): BirthData {
       b.sunrise_mode === "UpperLimbRefraction" || b.sunrise_mode === "CenterNoRefraction"
         ? b.sunrise_mode
         : "CenterRefraction",
-    dasha_year_days: b.dasha_year_days === 360 ? 360 : 365.2425,
+    dasha_year_days,
+    dasha_year_mode,
+    masa_mode,
     sav_include_lagna: Boolean(b.sav_include_lagna),
     node_dignity_mode: b.node_dignity_mode === "Classical" ? "Classical" : "Neutral",
   };

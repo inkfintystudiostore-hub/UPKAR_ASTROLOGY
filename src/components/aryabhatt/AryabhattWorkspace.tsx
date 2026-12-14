@@ -128,7 +128,8 @@ export const AryabhattWorkspace: React.FC<Props> = ({
     birth.sav_include_lagna &&
       birth.node_dignity_mode === "Classical" &&
       birth.sunrise_mode === "CenterNoRefraction" &&
-      birth.dasha_year_days === 360
+      (birth.dasha_year_mode ?? "Calendar360") === "Calendar360" &&
+      (birth.masa_mode ?? "Purnimanta") === "Purnimanta"
   );
 
   const toggleAryaMath = () => {
@@ -137,6 +138,8 @@ export const AryabhattWorkspace: React.FC<Props> = ({
         ...birth,
         sunrise_mode: "CenterRefraction",
         dasha_year_days: 365.2425,
+        dasha_year_mode: "Solar365",
+        masa_mode: "Amanta",
         sav_include_lagna: false,
         node_dignity_mode: "Neutral",
       });
@@ -145,6 +148,8 @@ export const AryabhattWorkspace: React.FC<Props> = ({
         ...birth,
         sunrise_mode: "CenterNoRefraction",
         dasha_year_days: 360,
+        dasha_year_mode: "Calendar360",
+        masa_mode: "Purnimanta",
         sav_include_lagna: true,
         node_dignity_mode: "Classical",
       });
@@ -428,7 +433,7 @@ const Page1Birth: React.FC<{ data: ChartCalculationResponse; birth: BirthData; l
 }) => {
   const p = data.panchanga;
   const vim = data.dashas[0];
-  const balance = formatBalanceDasha(vim?.mahadashas[0], lang, birth.dasha_year_days ?? 365.2425);
+  const balance = formatBalanceDasha(vim?.mahadashas[0], lang, birth.dasha_year_days ?? 360);
   const leftRows: [string, string][] = [
     [lang === "hi" ? "जन्म दिनाँक" : lang === "bn" ? "জন্ম তারিখ" : "Birth Date", `${pad2(birth.day)}/${pad2(birth.month)}/${birth.year}`],
     [lang === "hi" ? "जन्म दिन" : lang === "bn" ? "জন্ম বার" : "Weekday", p.vara],
@@ -498,7 +503,7 @@ const Page2Chakras: React.FC<{ data: ChartCalculationResponse; lang: AppLang }> 
   const av = cc.avakahada;
   const gh = cc.ghatak;
   const vim = data.dashas[0];
-  const bhogya = formatBalanceDasha(vim?.mahadashas[0], lang, data.birth_data.dasha_year_days ?? 365.2425);
+  const bhogya = formatBalanceDasha(vim?.mahadashas[0], lang, data.birth_data.dasha_year_days ?? 360);
 
   const ghatakRows: [string, string][] = [
     ["Rashi", gh.rashi],

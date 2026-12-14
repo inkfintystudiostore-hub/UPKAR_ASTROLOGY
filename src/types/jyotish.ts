@@ -16,6 +16,8 @@ export type AyanamshaType =
 
 export type SunriseMode = "CenterRefraction" | "UpperLimbRefraction" | "CenterNoRefraction";
 export type NodeDignityMode = "Neutral" | "Classical";
+export type DashaYearMode = "Calendar360" | "Solar365" | "Savana360";
+export type MasaMode = "Purnimanta" | "Amanta";
 
 export interface BirthData {
   name: string;
@@ -39,6 +41,8 @@ export interface BirthData {
   horary_seed?: number;
   sunrise_mode?: SunriseMode;
   dasha_year_days?: number;
+  dasha_year_mode?: DashaYearMode;
+  masa_mode?: MasaMode;
   sav_include_lagna?: boolean;
   node_dignity_mode?: NodeDignityMode;
 }
@@ -134,6 +138,9 @@ export interface DashaPeriod {
   start_jd?: number;
   end_jd?: number;
   duration_years: number;
+  raw_start_yr?: number;
+  raw_end_yr?: number;
+  balance_hms?: string;
   is_current: boolean;
   sub_periods: DashaPeriod[];
 }

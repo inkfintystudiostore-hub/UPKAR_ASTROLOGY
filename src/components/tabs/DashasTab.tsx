@@ -82,6 +82,9 @@ export const DashasTab: React.FC<Props> = ({ data }) => {
       birth_data: data.birth_data,
       md_lord: selectedMd?.lord,
       ad_lord: selectedAd?.lord,
+      pd_raw_start_yr: selectedPd.raw_start_yr,
+      pd_raw_end_yr: selectedPd.raw_end_yr,
+      dasha_year_mode: data.birth_data.dasha_year_mode,
     })
       .then((res) => {
         if (cancelled) return;
@@ -136,7 +139,7 @@ export const DashasTab: React.FC<Props> = ({ data }) => {
             </span>
             <span style={{ color: "var(--text-muted)" }}>→</span>
             <span className="badge badge-warn" style={{ fontSize: 12, padding: "4px 9px" }}>
-              4. Sookshma: {chain.sookshma}
+              4. Sookshma (Vidasha): {chain.sookshma}
             </span>
             <span style={{ color: "var(--text-muted)" }}>→</span>
             <span className="badge badge-neutral" style={{ fontSize: 12, padding: "4px 9px" }}>
@@ -348,11 +351,11 @@ export const DashasTab: React.FC<Props> = ({ data }) => {
             </div>
           )}
 
-          {/* Level 4: Sookshma Dasha */}
+          {/* Level 4: Sookshma (Vidasha) */}
           {isNakshatra5Level && (
             <div className="card">
               <div className="card-header">
-                <span>4. Sookshma ({selectedPd?.lord})</span>
+                <span>4. Sookshma / Vidasha ({selectedPd?.lord})</span>
               </div>
               <div style={{ maxHeight: 460, overflowY: "auto" }}>
                 {loadingSub ? (

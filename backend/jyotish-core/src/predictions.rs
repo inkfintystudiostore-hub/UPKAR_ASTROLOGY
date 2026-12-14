@@ -25,19 +25,27 @@ const VIM_LORDS: [(&str, f64); 9] = [
 const DEFAULT_DAYS_PER_YEAR: f64 = 365.2425;
 const SIDEREAL_YEAR_DAYS: f64 = 365.256363;
 
-/// Fast O(1) lookup of active (Mahadasha, Antardasha) at exact Julian Day UT
-fn active_vimshottari_at_jd(
-    birth_jd: f64,
+/// Fast O(1) lookup of active (Mahadasha, Antardasha) at exact Julian Day UT (supports Calendar360 & JD modes)
+fn active_vimshottari_for_birth(
+    birth: &BirthData,
+    natal_jd: f64,
     moon_lon: f64,
     target_jd: f64,
     days_per_year: f64,
+    use_cal360: bool,
 ) -> (String, String) {
     let nak_span = 360.0 / 27.0;
     let nak_idx = (moon_lon / nak_span).floor() as usize % 27;
     let start_idx = nak_idx % 9;
     let balance = 1.0 - ((moon_lon % nak_span) / nak_span);
 
-    let elapsed_yrs = ((target_jd - birth_jd) / days_per_year).max(0.0);
+    let elapsed_yrs = if use_cal360 {
+        (crate::dashas::local_jd_to_cal360_yr(target_jd, birth.tz_offset)
+            - crate::dashas::birth_to_cal360_yr(birth))
+        .max(0.0)
+    } else {
+        ((target_jd - natal_jd) / days_per_year).max(0.0)
+    };
     // Offset from theoretical start of 1st MD
     let first_full = VIM_LORDS[start_idx].1;
     let offset_in_cycle = (elapsed_yrs + first_full * (1.0 - balance)) % 120.0;
@@ -748,10 +756,18 @@ fn check_gochara_vedha(
 
 pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse, String> {
     let b = &req.birth_data;
+    let use_cal360 = b.effective_dasha_year_mode() == "Calendar360"
+        && req.dasha_year_days.is_none_or(|d| (d - 360.0).abs() < 0.01);
     let days_per_year = req
         .dasha_year_days
         .filter(|&d| (350.0..=370.0).contains(&d))
-        .unwrap_or(DEFAULT_DAYS_PER_YEAR);
+        .unwrap_or_else(|| {
+            if b.effective_dasha_year_mode() == "Savana360" {
+                360.0
+            } else {
+                DEFAULT_DAYS_PER_YEAR
+            }
+        });
     let eph = make_ephemeris(&b.ayanamsha)?;
     let natal_jd = birth_to_jd_ut(b);
     let (natal_lagna, natal_planets, _) =
@@ -859,7 +875,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
     // 2. DAILY PREDICTIONS (Focus day + 7-day rolling forecast)
     // -----------------------------------------------------------------------
     let (focus_md, focus_ad) =
-        active_vimshottari_at_jd(natal_jd, natal_moon.longitude, day_jd, days_per_year);
+        active_vimshottari_for_birth(b, natal_jd, natal_moon.longitude, day_jd, days_per_year, use_cal360);
     let mut daily_week = Vec::with_capacity(7);
 
     for offset in 0..7i64 {
@@ -887,7 +903,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
         let chandra_good = matches!(h_from_moon, 1 | 3 | 6 | 7 | 10 | 11);
         let sav_b = av.sav[m_rashi];
         let moon_bav = av.bav[1].bindus[m_rashi];
-        let (md, ad) = active_vimshottari_at_jd(natal_jd, natal_moon.longitude, jd, days_per_year);
+        let (md, ad) = active_vimshottari_for_birth(b, natal_jd, natal_moon.longitude, jd, days_per_year, use_cal360);
         let md_theme = dasha_lord_theme(&md);
         let (md_bonus, md_role) = natal_dasha_lord_score(&md, natal_lagna.rashi, &natal_planets, &natal_shadbala);
         let (ad_bonus, _) = natal_dasha_lord_score(&ad, natal_lagna.rashi, &natal_planets, &natal_shadbala);
@@ -1005,7 +1021,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
         let jup_h = ((jup_r + 12 - natal_moon.rashi) % 12) + 1;
         let sat_h = ((sat_r + 12 - natal_moon.rashi) % 12) + 1;
 
-        let (md, ad) = active_vimshottari_at_jd(natal_jd, natal_moon.longitude, jd, days_per_year);
+        let (md, ad) = active_vimshottari_for_birth(b, natal_jd, natal_moon.longitude, jd, days_per_year, use_cal360);
         let md_theme = dasha_lord_theme(&md);
         let (md_bonus, md_role) = natal_dasha_lord_score(&md, natal_lagna.rashi, &natal_planets, &natal_shadbala);
         let (ad_bonus, _) = natal_dasha_lord_score(&ad, natal_lagna.rashi, &natal_planets, &natal_shadbala);
@@ -1216,7 +1232,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
                 (8, h_from_moon(ketu_r)),
             ];
 
-            let (md, ad) = active_vimshottari_at_jd(natal_jd, natal_moon.longitude, q_jd, days_per_year);
+            let (md, ad) = active_vimshottari_for_birth(b, natal_jd, natal_moon.longitude, q_jd, days_per_year, use_cal360);
             let (md_bonus, md_role) = natal_dasha_lord_score(&md, natal_lagna.rashi, &natal_planets, &natal_shadbala);
             let (ad_bonus, _) = natal_dasha_lord_score(&ad, natal_lagna.rashi, &natal_planets, &natal_shadbala);
             let rel_bonus = md_ad_relation_score(&md, &ad, natal_lagna.rashi, &natal_planets);
@@ -1572,7 +1588,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
         let moon_bav = av.bav[1].bindus[m_rashi];
         let sav_b = av.sav[m_rashi];
 
-        let (md, ad) = active_vimshottari_at_jd(natal_jd, natal_moon.longitude, jd, days_per_year);
+        let (md, ad) = active_vimshottari_for_birth(b, natal_jd, natal_moon.longitude, jd, days_per_year, use_cal360);
         let (md_bonus, _) = natal_dasha_lord_score(&md, natal_lagna.rashi, &natal_planets, &natal_shadbala);
         let (ad_bonus, _) = natal_dasha_lord_score(&ad, natal_lagna.rashi, &natal_planets, &natal_shadbala);
 
@@ -1733,7 +1749,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
                 }
             }
             let exact_date = jd_to_local_datetime(hi, b.tz_offset)[..10].to_string();
-            let (md_t, ad_t) = active_vimshottari_at_jd(natal_jd, natal_moon.longitude, hi, days_per_year);
+            let (md_t, ad_t) = active_vimshottari_for_birth(b, natal_jd, natal_moon.longitude, hi, days_per_year, use_cal360);
             let base_c = combo_score(&md_t, &ad_t);
             if !prev_ss && cur_ss {
                 turning_points.push(TurningPoint {

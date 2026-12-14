@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { importJhdFile } from "../services/api";
-import type { AyanamshaType, BirthData, NodeDignityMode, SunriseMode } from "../types/jyotish";
+import type { AyanamshaType, BirthData, DashaYearMode, MasaMode, NodeDignityMode, SunriseMode } from "../types/jyotish";
 import { normalizeBirthData } from "../utils/birthSync";
 import { DateTimeFields } from "./DateTimeFields";
 import { LocationPicker } from "./LocationPicker";
@@ -26,7 +26,8 @@ export const BirthDataModal: React.FC<Props> = ({
   const [showAdvanced, setShowAdvanced] = useState<boolean>(
     Boolean(
       (initial.sunrise_mode && initial.sunrise_mode !== "CenterRefraction") ||
-      initial.dasha_year_days === 360 ||
+      (initial.dasha_year_mode && initial.dasha_year_mode !== "Calendar360") ||
+      (initial.masa_mode && initial.masa_mode !== "Purnimanta") ||
       initial.sav_include_lagna ||
       initial.node_dignity_mode === "Classical"
     )
@@ -264,11 +265,30 @@ export const BirthDataModal: React.FC<Props> = ({
                 <div className="form-field" style={{ marginBottom: 0 }}>
                   <label>Dasha Year Length</label>
                   <select
-                    value={String(form.dasha_year_days ?? 365.2425)}
-                    onChange={(e) => setForm({ ...form, dasha_year_days: Number(e.target.value) })}
+                    value={form.dasha_year_mode ?? "Calendar360"}
+                    onChange={(e) => {
+                      const mode = e.target.value as DashaYearMode;
+                      setForm({
+                        ...form,
+                        dasha_year_mode: mode,
+                        dasha_year_days: mode === "Solar365" ? 365.2425 : 360,
+                      });
+                    }}
                   >
-                    <option value="365.2425">365.2425 Days (Solar / JHora)</option>
-                    <option value="360">360 Days (Savana / Classical)</option>
+                    <option value="Calendar360">360-Day Calendar (Aryabhatt / Panchang Default)</option>
+                    <option value="Solar365">365.2425 Days (Astronomical Solar / JHora)</option>
+                    <option value="Savana360">360.0 Days (Literal Savana JD)</option>
+                  </select>
+                </div>
+
+                <div className="form-field" style={{ marginBottom: 0 }}>
+                  <label>Lunar Month (Masa)</label>
+                  <select
+                    value={form.masa_mode ?? "Purnimanta"}
+                    onChange={(e) => setForm({ ...form, masa_mode: e.target.value as MasaMode })}
+                  >
+                    <option value="Purnimanta">Purnimanta (North Indian / Aryabhatt)</option>
+                    <option value="Amanta">Amanta (South Indian)</option>
                   </select>
                 </div>
 

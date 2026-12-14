@@ -79,7 +79,7 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
         birth.altitude,
         sunrise_jd,
     );
-    let panchanga = ephemeris::compute_panchanga(
+    let panchanga = ephemeris::compute_panchanga_with_masa_mode(
         jd_ut,
         birth.tz_offset,
         sunrise_jd,
@@ -88,6 +88,7 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
         planets[1].longitude,
         ayanamsa,
         birth.year,
+        &birth.masa_mode,
     );
     let vargas = vargas::build_all_vargas(&lagna, &planets);
     let dashas = dashas::compute_all_dashas(birth, &lagna, &planets);
@@ -143,6 +144,7 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
     );
 
     let active_dasha_chain = dashas::compute_active_5_level_chain(
+        birth,
         &dashas[0].mahadashas,
         birth.tz_offset,
         &lagna,
@@ -363,6 +365,9 @@ mod tests {
             birth_data: Some(b.clone()),
             md_lord: Some(res.dashas[0].mahadashas[1].lord.clone()),
             ad_lord: Some(res.dashas[0].mahadashas[1].sub_periods[0].lord.clone()),
+            pd_raw_start_yr: pd.raw_start_yr,
+            pd_raw_end_yr: pd.raw_end_yr,
+            dasha_year_mode: Some(b.dasha_year_mode.clone()),
         })
         .expect("sublevel failed");
 
@@ -735,17 +740,24 @@ mod tests {
             assert!(!a.shayanadi.is_empty());
         }
 
+        let mut amitabh_solar = amitabh_default.clone();
+        amitabh_solar.dasha_year_mode = "Solar365".to_string();
+        amitabh_solar.dasha_year_days = 365.2425;
+        amitabh_solar.masa_mode = "Amanta".to_string();
+        let sol = calculate_chart(&amitabh_solar).expect("solar amitabh failed");
+
         let amitabh_arya = BirthData {
             sunrise_mode: "CenterNoRefraction".to_string(),
             dasha_year_days: 360.0,
+            dasha_year_mode: "Calendar360".to_string(),
+            masa_mode: "Purnimanta".to_string(),
             sav_include_lagna: true,
             node_dignity_mode: "Classical".to_string(),
-            ..amitabh_default
+            ..amitabh_default.clone()
         };
         let arya = calculate_chart(&amitabh_arya).expect("aryabhatt-mode amitabh failed");
         assert_eq!(arya.ashtakavarga.sav_total, 386);
         assert_eq!(arya.ashtakavarga.lagna_bav.unwrap(), [4, 3, 3, 7, 4, 4, 4, 5, 6, 2, 4, 3]);
-        // CenterNoRefraction sunrise in Allahabad on 1942-10-11 is ~06:02:29 (vs 05:59:58 with refraction)
         assert!(
             arya.panchanga.sunrise > def.panchanga.sunrise && arya.panchanga.sunrise.starts_with("06:02:"),
             "Expected CenterNoRefraction sunrise > {} (~06:02:xx), got {}",
@@ -754,10 +766,160 @@ mod tests {
         );
         assert_eq!(arya.planets[7].dignity, "Enemy"); // Rahu in Leo (4)
         assert_eq!(arya.planets[8].dignity, "Neutral"); // Ketu in Aquarius (10)
-        // 360-day Savana year shifts Jupiter MD end date earlier than 365.2425-day year
+        // Calendar360 matches Aryabhatt Demo 6.0 exact MD1 end date 1955-01-20 & differs from Solar365 on fractional periods
+        assert_eq!(arya.dashas[0].mahadashas[0].end_date, "1955-01-20");
         assert_ne!(
-            arya.dashas[0].mahadashas[1].end_date,
-            def.dashas[0].mahadashas[1].end_date
+            arya.dashas[0].mahadashas[1].sub_periods[0].end_date,
+            sol.dashas[0].mahadashas[1].sub_periods[0].end_date
         );
+
+        let mut amitabh_savana = amitabh_default.clone();
+        amitabh_savana.dasha_year_mode = "Savana360".to_string();
+        amitabh_savana.dasha_year_days = 360.0;
+        let sav = calculate_chart(&amitabh_savana).expect("savana amitabh failed");
+        assert!(
+            sav.dashas[0].mahadashas[1].end_date < sol.dashas[0].mahadashas[1].end_date,
+            "Literal Savana360 must end earlier than Solar365"
+        );
+    }
+
+    #[test]
+    fn test_all_20_aryabhatt_sample_charts() {
+        struct AryaGolden {
+            name: &'static str,
+            y: i32,
+            m: u32,
+            d: u32,
+            hh: u32,
+            mm: u32,
+            ss: u32,
+            tz: f64,
+            lat: f64,
+            lon: f64,
+            exp_md1_lord: &'static str,
+            exp_md1_end: &'static str,
+            exp_masa: &'static str,
+        }
+
+        let cases = [
+            AryaGolden { name: "Tony Blair", y: 1955, m: 5, d: 6, hh: 14, mm: 0, ss: 0, tz: 0.0, lat: 51.5, lon: -10.0 / 60.0, exp_md1_lord: "Rahu", exp_md1_end: "1957-09-10", exp_masa: "Vaishakha" },
+            AryaGolden { name: "Atal Bihari Vajpayee", y: 1924, m: 12, d: 25, hh: 3, mm: 0, ss: 0, tz: 5.5, lat: 26.0 + 13.0 / 60.0, lon: 78.0 + 10.0 / 60.0, exp_md1_lord: "Mercury", exp_md1_end: "1935-02-19", exp_masa: "Pausha" },
+            AryaGolden { name: "Jaya Lalita", y: 1948, m: 2, d: 24, hh: 15, mm: 0, ss: 0, tz: 5.5, lat: 12.0 + 18.0 / 60.0, lon: 76.0 + 39.0 / 60.0, exp_md1_lord: "Ketu", exp_md1_end: "1951-06-30", exp_masa: "Magha" },
+            AryaGolden { name: "Maneka Gandhi", y: 1956, m: 8, d: 26, hh: 5, mm: 0, ss: 0, tz: 5.5, lat: 28.0 + 39.0 / 60.0, lon: 77.0 + 13.0 / 60.0, exp_md1_lord: "Ketu", exp_md1_end: "1963-06-13", exp_masa: "Bhadrapada" },
+            AryaGolden { name: "Mayawati", y: 1951, m: 10, d: 28, hh: 20, mm: 30, ss: 0, tz: 5.5, lat: 22.0 + 26.0 / 60.0, lon: 88.0 + 18.0 / 60.0, exp_md1_lord: "Moon", exp_md1_end: "1957-04-16", exp_masa: "Kartika" },
+            AryaGolden { name: "Sonia Gandhi", y: 1946, m: 12, d: 9, hh: 21, mm: 0, ss: 0, tz: 1.0, lat: 45.0 + 28.0 / 60.0, lon: 9.0 + 12.0 / 60.0, exp_md1_lord: "Rahu", exp_md1_end: "1961-01-26", exp_masa: "Pausha" },
+            AryaGolden { name: "Sunil Dutt", y: 1931, m: 6, d: 6, hh: 11, mm: 30, ss: 0, tz: 5.5, lat: 34.0 + 2.0 / 60.0, lon: 71.0 + 37.0 / 60.0, exp_md1_lord: "Mars", exp_md1_end: "1935-02-26", exp_masa: "Adhika Ashadha" },
+            AryaGolden { name: "Lata Mangeshkar", y: 1929, m: 9, d: 28, hh: 23, mm: 0, ss: 0, tz: 5.5, lat: 19.0, lon: 72.0 + 48.0 / 60.0, exp_md1_lord: "Mercury", exp_md1_end: "1945-12-16", exp_masa: "Ashwin" },
+            AryaGolden { name: "Madonna", y: 1959, m: 8, d: 16, hh: 17, mm: 0, ss: 0, tz: -5.0, lat: 42.0 + 14.0 / 60.0, lon: -(84.0 + 20.0 / 60.0), exp_md1_lord: "Sun", exp_md1_end: "1960-01-09", exp_masa: "Shravana" },
+            AryaGolden { name: "Amitabh Bachchan", y: 1942, m: 10, d: 11, hh: 16, mm: 0, ss: 0, tz: 5.5, lat: 25.0 + 27.0 / 60.0, lon: 81.0 + 51.0 / 60.0, exp_md1_lord: "Rahu", exp_md1_end: "1955-01-20", exp_masa: "Ashwin" },
+            AryaGolden { name: "Devanand", y: 1923, m: 9, d: 26, hh: 9, mm: 30, ss: 0, tz: 5.5, lat: 32.0 + 2.0 / 60.0, lon: 75.0 + 31.0 / 60.0, exp_md1_lord: "Mercury", exp_md1_end: "1934-06-11", exp_masa: "Ashwin" },
+            AryaGolden { name: "Hema Malini", y: 1948, m: 10, d: 16, hh: 0, mm: 30, ss: 0, tz: 5.5, lat: 10.0 + 49.0 / 60.0, lon: 78.0 + 41.0 / 60.0, exp_md1_lord: "Saturn", exp_md1_end: "1967-06-15", exp_masa: "Ashwin" },
+            AryaGolden { name: "Rekha", y: 1954, m: 10, d: 10, hh: 2, mm: 30, ss: 0, tz: 5.5, lat: 13.0 + 5.0 / 60.0, lon: 80.0 + 17.0 / 60.0, exp_md1_lord: "Jupiter", exp_md1_end: "1970-06-21", exp_masa: "Ashwin" },
+            AryaGolden { name: "Madhuri Dixit", y: 1966, m: 5, d: 15, hh: 20, mm: 0, ss: 0, tz: 5.5, lat: 16.0 + 59.0 / 60.0, lon: 73.0 + 18.0 / 60.0, exp_md1_lord: "Saturn", exp_md1_end: "1982-08-30", exp_masa: "Jyeshtha" },
+            AryaGolden { name: "Benazir Bhutto", y: 1953, m: 6, d: 21, hh: 20, mm: 15, ss: 0, tz: 5.5, lat: 24.0 + 51.0 / 60.0, lon: 67.0 + 4.0 / 60.0, exp_md1_lord: "Mars", exp_md1_end: "1956-12-12", exp_masa: "Jyeshtha" },
+            AryaGolden { name: "Bill Clinton", y: 1946, m: 8, d: 19, hh: 5, mm: 0, ss: 0, tz: -5.0, lat: 40.0 + 50.0 / 60.0, lon: -(74.0 + 6.0 / 60.0), exp_md1_lord: "Venus", exp_md1_end: "1950-02-04", exp_masa: "Bhadrapada" },
+            AryaGolden { name: "Bill Gates", y: 1955, m: 10, d: 28, hh: 20, mm: 58, ss: 0, tz: -8.0, lat: 47.0 + 36.0 / 60.0, lon: -(122.0 + 20.0 / 60.0), exp_md1_lord: "Saturn", exp_md1_end: "1959-01-21", exp_masa: "Ashwin" },
+            AryaGolden { name: "Prince Charles", y: 1948, m: 11, d: 14, hh: 21, mm: 15, ss: 0, tz: 0.0, lat: 51.5, lon: -10.0 / 60.0, exp_md1_lord: "Ketu", exp_md1_end: "1952-01-14", exp_masa: "Kartika" },
+            AryaGolden { name: "Princess Diana", y: 1961, m: 7, d: 1, hh: 17, mm: 0, ss: 0, tz: 0.0, lat: 51.5, lon: -10.0 / 60.0, exp_md1_lord: "Mars", exp_md1_end: "1964-08-29", exp_masa: "Ashadha" },
+            AryaGolden { name: "Saddam Hussein", y: 1937, m: 4, d: 28, hh: 12, mm: 0, ss: 0, tz: 3.0, lat: 33.0 + 20.0 / 60.0, lon: 44.0 + 27.0 / 60.0, exp_md1_lord: "Saturn", exp_md1_end: "1940-08-19", exp_masa: "Vaishakha" },
+        ];
+
+        let find_ad_end = |res: &ChartCalculationResponse, md_lord: &str, ad_lord: &str| -> String {
+            res.dashas[0]
+                .mahadashas
+                .iter()
+                .find(|m| m.lord == md_lord)
+                .unwrap()
+                .sub_periods
+                .iter()
+                .find(|a| a.lord == ad_lord)
+                .unwrap()
+                .end_date
+                .clone()
+        };
+
+        for c in &cases {
+            let b = BirthData {
+                name: c.name.to_string(),
+                year: c.y,
+                month: c.m,
+                day: c.d,
+                hour: c.hh,
+                minute: c.mm,
+                second: c.ss,
+                tz_offset: c.tz,
+                latitude: c.lat,
+                longitude: c.lon,
+                altitude: 0.0,
+                place: c.name.to_string(),
+                ayanamsha: "Lahiri".to_string(),
+                node_type: "Mean".to_string(),
+                dasha_year_days: 360.0,
+                dasha_year_mode: "Calendar360".to_string(),
+                masa_mode: "Purnimanta".to_string(),
+                sunrise_mode: "CenterNoRefraction".to_string(),
+                sav_include_lagna: true,
+                node_dignity_mode: "Classical".to_string(),
+                ..Default::default()
+            };
+            let res = calculate_chart(&b).expect("chart calc failed");
+            let md1 = &res.dashas[0].mahadashas[0];
+            assert_eq!(md1.lord, c.exp_md1_lord, "{} MD1 lord mismatch", c.name);
+            assert_eq!(md1.end_date, c.exp_md1_end, "{} MD1 end mismatch", c.name);
+            assert_eq!(res.panchanga.masa, c.exp_masa, "{} Masa mismatch", c.name);
+            assert!(md1.balance_hms.is_some(), "{} missing balance_hms", c.name);
+
+            if c.name == "Tony Blair" {
+                assert_eq!(find_ad_end(&res, "Venus", "Venus"), "2020-01-10");
+                assert_eq!(find_ad_end(&res, "Venus", "Jupiter"), "2029-07-10");
+                assert_eq!(find_ad_end(&res, "Venus", "Saturn"), "2032-09-10");
+                // Verify Level 3 (Ve-Sa-Sa) and Level 4 (Sookshma / Vidasha) dates
+                let ve_md = res.dashas[0].mahadashas.iter().find(|m| m.lord == "Venus").unwrap();
+                let sa_ad = ve_md.sub_periods.iter().find(|a| a.lord == "Saturn").unwrap();
+                assert_eq!(sa_ad.start_date, "2029-07-10");
+                let pd = &sa_ad.sub_periods[0];
+                assert_eq!(pd.lord, "Saturn");
+                assert_eq!(pd.start_date, "2029-07-10");
+                assert_eq!(pd.end_date, "2030-01-11");
+
+                let sub = calculate_dasha_sublevels(&DashaSublevelRequest {
+                    system_name: "Vimshottari Dasha".to_string(),
+                    pd_lord: pd.lord.clone(),
+                    pd_start_jd: pd.start_jd,
+                    pd_end_jd: pd.end_jd,
+                    tz_offset: b.tz_offset,
+                    birth_data: Some(b.clone()),
+                    md_lord: Some("Venus".to_string()),
+                    ad_lord: Some("Saturn".to_string()),
+                    pd_raw_start_yr: pd.raw_start_yr,
+                    pd_raw_end_yr: pd.raw_end_yr,
+                    dasha_year_mode: Some("Calendar360".to_string()),
+                })
+                .expect("Tony Blair sookshma failed");
+                assert_eq!(sub.sookshmas.len(), 9);
+                assert_eq!(sub.sookshmas[0].lord, "Saturn");
+                assert_eq!(sub.sookshmas[0].end_date, "2029-08-09"); // Ve-Sa-Sa-Sa
+                assert_eq!(sub.sookshmas[4].lord, "Sun");
+                assert_eq!(sub.sookshmas[4].end_date, "2029-10-25"); // Ve-Sa-Sa-Su
+                assert_eq!(sub.sookshmas[7].lord, "Rahu");
+                assert_eq!(sub.sookshmas[7].end_date, "2029-12-17"); // Ve-Sa-Sa-Ra
+                assert_eq!(sub.sookshmas[8].lord, "Jupiter");
+                assert_eq!(sub.sookshmas[8].end_date, "2030-01-11"); // Ve-Sa-Sa-Ju
+            } else if c.name == "Amitabh Bachchan" {
+                assert_eq!(find_ad_end(&res, "Rahu", "Saturn"), "1945-01-02");
+                assert_eq!(find_ad_end(&res, "Jupiter", "Jupiter"), "1957-03-08");
+                assert_eq!(find_ad_end(&res, "Mercury", "Sun"), "1997-02-18");
+            } else if c.name == "Jaya Lalita" {
+                assert_eq!(find_ad_end(&res, "Ketu", "Rahu"), "1948-06-18");
+                assert_eq!(find_ad_end(&res, "Venus", "Venus"), "1954-10-31");
+                assert_eq!(find_ad_end(&res, "Jupiter", "Saturn"), "2017-02-28");
+            } else if c.name == "Bill Gates" {
+                assert_eq!(find_ad_end(&res, "Saturn", "Jupiter"), "1959-01-21");
+                assert_eq!(find_ad_end(&res, "Mercury", "Venus"), "1965-04-14");
+            } else if c.name == "Saddam Hussein" {
+                assert_eq!(find_ad_end(&res, "Mercury", "Mars"), "1950-02-15");
+                assert_eq!(find_ad_end(&res, "Jupiter", "Jupiter"), "2027-10-07");
+            }
+        }
     }
 }

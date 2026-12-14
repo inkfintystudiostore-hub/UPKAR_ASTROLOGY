@@ -446,6 +446,23 @@ pub fn compute_panchanga(
     ayanamsa: f64,
     year: i32,
 ) -> PanchangaInfo {
+    compute_panchanga_with_masa_mode(
+        jd_ut, tz_offset, sunrise_jd, sunset_jd, sun_lon, moon_lon, ayanamsa, year, "Amanta",
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn compute_panchanga_with_masa_mode(
+    jd_ut: f64,
+    tz_offset: f64,
+    sunrise_jd: f64,
+    sunset_jd: f64,
+    sun_lon: f64,
+    moon_lon: f64,
+    ayanamsa: f64,
+    year: i32,
+    masa_mode: &str,
+) -> PanchangaInfo {
     // Weekday based on sunrise (Vedic day starts at sunrise)
     let local_jd = jd_ut + tz_offset / 24.0;
     let mut wd = ((local_jd + 1.5).floor() as i64).rem_euclid(7) as usize;
@@ -539,16 +556,33 @@ pub fn compute_panchanga(
     };
     let hora_idx = (day_start_chaldean + hora_offset) % 7;
 
-    // Amanta Masa: named after the solar sign the Sun enters during the current synodic month
-    // (i.e. (rashi of Sun at preceding Amavasya + 1) % 12).
-    // One synodic month ≈ 29.530588853 days; sidereal solar motion per synodic month ≈ 29.105614°.
+    // Masa: named after the solar sign the Sun enters during the synodic month.
+    // Amanta (South Indian): Shukla & Krishna share `(prev_rashi + 1) % 12`.
+    // Purnimanta (North Indian / Aryabhatt): Krishna Paksha advances into the next lunar month.
     let sun_rashi = (sun_lon / 30.0).floor() as usize % 12;
     let prev_amavasya_sun = normalize_deg(sun_lon - (diff / 360.0) * 29.105614);
     let next_amavasya_sun = normalize_deg(sun_lon + ((360.0 - diff) / 360.0) * 29.105614);
+    let next2_amavasya_sun = normalize_deg(next_amavasya_sun + 29.105614);
     let prev_rashi = (prev_amavasya_sun / 30.0).floor() as usize % 12;
     let next_rashi = (next_amavasya_sun / 30.0).floor() as usize % 12;
+    let next2_rashi = (next2_amavasya_sun / 30.0).floor() as usize % 12;
     let masa_idx = (prev_rashi + 1) % 12;
-    let masa = if prev_rashi == next_rashi {
+    let masa = if masa_mode == "Purnimanta" {
+        if diff < 180.0 || prev_rashi == next_rashi {
+            if prev_rashi == next_rashi {
+                format!("Adhika {}", MASA_NAMES[masa_idx])
+            } else {
+                MASA_NAMES[masa_idx].to_string()
+            }
+        } else {
+            let p_idx = (masa_idx + 1) % 12;
+            if next_rashi == next2_rashi {
+                format!("Adhika {}", MASA_NAMES[p_idx])
+            } else {
+                MASA_NAMES[p_idx].to_string()
+            }
+        }
+    } else if prev_rashi == next_rashi {
         format!("Adhika {}", MASA_NAMES[masa_idx])
     } else {
         MASA_NAMES[masa_idx].to_string()

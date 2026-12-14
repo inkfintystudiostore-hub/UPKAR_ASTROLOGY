@@ -123,6 +123,9 @@ export async function calculateDashaSublevels(params: {
   birth_data?: BirthData;
   md_lord?: string;
   ad_lord?: string;
+  pd_raw_start_yr?: number;
+  pd_raw_end_yr?: number;
+  dasha_year_mode?: string;
 }): Promise<DashaSublevelResponse> {
   if (isTauri()) {
     return tauriInvoke<DashaSublevelResponse>("calculate_dasha_sublevels", { req: params });

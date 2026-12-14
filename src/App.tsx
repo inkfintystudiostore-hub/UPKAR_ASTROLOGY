@@ -72,6 +72,9 @@ const DEFAULT_BIRTH: BirthData = {
   place: "Asansol, India",
   ayanamsha: "Lahiri",
   node_type: "Mean",
+  dasha_year_days: 360,
+  dasha_year_mode: "Calendar360",
+  masa_mode: "Purnimanta",
 };
 
 type TabKey =

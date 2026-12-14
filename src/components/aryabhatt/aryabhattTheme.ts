@@ -186,14 +186,23 @@ export function formatSpeedDms(degPerDay: number): string {
   return `${p(d)}:${p(finalM)}:${p(finalS)}`;
 }
 
-export function formatBalanceDasha(firstMd: DashaPeriod | undefined, lang: AppLang, yearDays = 365.2425): string {
+export function formatBalanceDasha(firstMd: DashaPeriod | undefined, lang: AppLang, yearDays = 360): string {
   if (!firstMd) return "—";
+  const lord = formatAryaPlanet(firstMd.lord, lang);
+  if (firstMd.balance_hms) {
+    const m = firstMd.balance_hms.match(/^(\d+)y\s+(\d+)m\s+(\d+)d\s+(\d+:\d+:\d+)$/);
+    if (m) {
+      const [, y, mo, d, hms] = m;
+      if (lang === "hi") return `${lord} ${y} व ${mo} मा ${d} दि ${hms}`;
+      if (lang === "bn") return `${lord} ${y} ব ${mo} মা ${d} দি ${hms}`;
+      return `${lord} ${y}y ${mo}m ${d}d ${hms}`;
+    }
+  }
   const totalYears = Math.max(0, firstMd.duration_years);
   const yrs = Math.floor(totalYears);
   const remMonths = (totalYears - yrs) * 12;
   const mos = Math.floor(remMonths);
   const days = Math.round((remMonths - mos) * (yearDays / 12));
-  const lord = formatAryaPlanet(firstMd.lord, lang);
   if (lang === "hi") return `${lord} ${yrs} व ${mos} मा ${days} दि`;
   if (lang === "bn") return `${lord} ${yrs} ব ${mos} মা ${days} দি`;
   return `${lord} ${yrs}y ${mos}m ${days}d`;
