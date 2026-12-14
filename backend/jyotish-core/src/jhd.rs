@@ -64,6 +64,7 @@ pub fn parse_jhd(content: &str, default_name: &str) -> Result<BirthData, String>
         place,
         ayanamsha: "Lahiri".to_string(),
         node_type: "Mean".to_string(),
+        horary_seed: None,
     })
 }
 

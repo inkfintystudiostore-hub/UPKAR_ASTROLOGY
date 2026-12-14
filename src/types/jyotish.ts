@@ -31,6 +31,7 @@ export interface BirthData {
   place: string;
   ayanamsha: AyanamshaType;
   node_type: "Mean" | "True";
+  horary_seed?: number;
 }
 
 export interface PlanetPosition {

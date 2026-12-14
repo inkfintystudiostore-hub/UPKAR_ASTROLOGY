@@ -26,8 +26,30 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
     let eph = ephemeris::make_ephemeris(&birth.ayanamsha)?;
     let jd_ut = ephemeris::birth_to_jd_ut(birth);
 
-    let (lagna, planets, ayanamsa) =
+    let (mut lagna, mut planets, ayanamsa) =
         ephemeris::compute_positions(&eph, jd_ut, birth.latitude, birth.longitude, &birth.node_type)?;
+
+    // If KP Horary Seed (1..=249) is specified, anchor Lagna & house numbers to the exact Seed longitude
+    if let Some(seed_lon) = birth.horary_seed.and_then(kp::kp_horary_seed_longitude) {
+        let r = (seed_lon / 30.0).floor() as usize % 12;
+        let deg = seed_lon % 30.0;
+        let nak = (seed_lon / (360.0 / 27.0)).floor() as usize % 27;
+        let pada = (((seed_lon % (360.0 / 27.0)) / (360.0 / 108.0)).floor() as u8).min(3) + 1;
+        lagna.longitude = seed_lon;
+        lagna.tropical_longitude = constants::normalize_deg(seed_lon + ayanamsa);
+        lagna.rashi = r;
+        lagna.rashi_name = constants::RASHI_NAMES[r].to_string();
+        lagna.degree_in_rashi = deg;
+        lagna.dms = constants::format_dms(deg);
+        lagna.nakshatra = nak;
+        lagna.nakshatra_name = constants::NAKSHATRA_NAMES[nak].to_string();
+        lagna.nakshatra_lord = constants::NAKSHATRA_LORDS[nak % 9].to_string();
+        lagna.pada = pada;
+        lagna.vargottama = vargas::navamsha_rashi(seed_lon) == r;
+        for p in &mut planets {
+            p.house = ((p.rashi + 12 - r) % 12) + 1;
+        }
+    }
     let (sunrise_jd, sunset_jd) = ephemeris::compute_sunrise_sunset(
         &eph,
         jd_ut,
@@ -80,7 +102,7 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
     );
     let ashtakavarga = strengths::compute_ashtakavarga(&lagna, &planets);
     let yogas = yogas::detect_yogas(&lagna, &planets);
-    let kp = kp::compute_kp(
+    let kp = kp::compute_kp_with_seed(
         &eph,
         jd_ut,
         birth.latitude,
@@ -88,6 +110,7 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
         &planets,
         &panchanga.vara_lord,
         &dashas[0].mahadashas,
+        birth.horary_seed,
     )?;
     let jaimini = jaimini::compute_jaimini(&lagna, &planets);
     let upagrahas = upagrahas::compute_upagrahas(
@@ -204,6 +227,7 @@ mod tests {
             place: "New Delhi, India".to_string(),
             ayanamsha: "Lahiri".to_string(),
             node_type: "Mean".to_string(),
+            horary_seed: None,
         }
     }
 
@@ -489,5 +513,143 @@ mod tests {
         assert_eq!(v.panchavargeeya_bala.len(), 7);
         assert!(!v.varsheshwara.is_empty());
         assert_eq!(v.mudda_dasha[0].lord, res.planets[1].nakshatra_lord);
+    }
+
+    #[test]
+    fn test_jhora_golden_charts_and_kp_horary_249() {
+        // 1. Mahatma Gandhi (1869-10-02 07:12 LMT ~+4:38, Porbandar 21.64N 69.63E) -> Libra Lagna, Leo Moon (Ashlesha/Magha boundary)
+        let gandhi = BirthData {
+            name: "Mahatma Gandhi".to_string(),
+            year: 1869,
+            month: 10,
+            day: 2,
+            hour: 7,
+            minute: 12,
+            second: 0,
+            tz_offset: 4.64,
+            latitude: 21.6417,
+            longitude: 69.6293,
+            altitude: 0.0,
+            place: "Porbandar, India".to_string(),
+            ayanamsha: "Lahiri".to_string(),
+            node_type: "Mean".to_string(),
+            horary_seed: None,
+        };
+        let g = calculate_chart(&gandhi).expect("Gandhi chart failed");
+        assert_eq!(g.lagna.rashi, 6, "Gandhi Lagna must be Libra (6)");
+        assert_eq!(g.planets[0].rashi, 5, "Gandhi Sun must be Virgo (5)");
+        assert_eq!(g.planets[1].rashi, 3, "Gandhi Moon must be Cancer (3)");
+        assert_eq!(g.planets[1].nakshatra_name, "Ashlesha");
+        assert_eq!(g.ashtakavarga.sav_total, 337);
+
+        // 2. Swami Vivekananda (1863-01-12 06:33 LMT +5:53, Kolkata 22.57N 88.36E) -> Sagittarius Lagna, Virgo Moon (Hasta)
+        let vivek = BirthData {
+            name: "Swami Vivekananda".to_string(),
+            year: 1863,
+            month: 1,
+            day: 12,
+            hour: 6,
+            minute: 33,
+            second: 0,
+            tz_offset: 5.89,
+            latitude: 22.5726,
+            longitude: 88.3639,
+            altitude: 9.0,
+            place: "Kolkata, India".to_string(),
+            ayanamsha: "Lahiri".to_string(),
+            node_type: "Mean".to_string(),
+            horary_seed: None,
+        };
+        let v = calculate_chart(&vivek).expect("Vivekananda chart failed");
+        assert_eq!(v.lagna.rashi, 8, "Vivekananda Lagna must be Sagittarius (8)");
+        assert_eq!(v.planets[1].rashi, 5, "Vivekananda Moon must be Virgo (5)");
+        assert_eq!(v.planets[1].nakshatra_name, "Hasta");
+        assert_eq!(v.ashtakavarga.sav_total, 337);
+
+        // 3. Albert Einstein (1879-03-14 11:30 LMT +0:40, Ulm 48.40N 9.99E) -> Gemini Lagna, Scorpio Moon
+        let einstein = BirthData {
+            name: "Albert Einstein".to_string(),
+            year: 1879,
+            month: 3,
+            day: 14,
+            hour: 11,
+            minute: 30,
+            second: 0,
+            tz_offset: 0.666,
+            latitude: 48.4011,
+            longitude: 9.9876,
+            altitude: 478.0,
+            place: "Ulm, Germany".to_string(),
+            ayanamsha: "Lahiri".to_string(),
+            node_type: "Mean".to_string(),
+            horary_seed: None,
+        };
+        let e = calculate_chart(&einstein).expect("Einstein chart failed");
+        assert_eq!(e.lagna.rashi, 2, "Einstein Lagna must be Gemini (2)");
+        assert_eq!(e.planets[1].rashi, 7, "Einstein Moon must be Scorpio (7)");
+        assert_eq!(e.ashtakavarga.sav_total, 337);
+
+        // 4. Southern Hemisphere check (Sydney -33.87S 151.21E) + Aryabhata Ayanamsha
+        let sydney = BirthData {
+            name: "Sydney Benchmark".to_string(),
+            year: 2000,
+            month: 6,
+            day: 21,
+            hour: 12,
+            minute: 0,
+            second: 0,
+            tz_offset: 10.0,
+            latitude: -33.8688,
+            longitude: 151.2093,
+            altitude: 19.0,
+            place: "Sydney, Australia".to_string(),
+            ayanamsha: "Aryabhata".to_string(),
+            node_type: "True".to_string(),
+            horary_seed: None,
+        };
+        let syd = calculate_chart(&sydney).expect("Sydney chart failed");
+        assert_eq!(syd.ashtakavarga.sav_total, 337);
+        assert_eq!(syd.bhava_chalit.cusps.len(), 12);
+        assert_eq!(syd.bhava_bala.len(), 12);
+
+        // 5. KP Horary 1..=249 exact table count & Cusp 1 Placidus rotation accuracy
+        for seed in [1u16, 108, 249] {
+            let expected_lon = kp::kp_horary_seed_longitude(seed).expect("seed lon missing");
+            let mut horary = sample_birth();
+            horary.ayanamsha = "KP".to_string();
+            horary.horary_seed = Some(seed);
+            let h_res = calculate_chart(&horary).expect("horary chart failed");
+            let mut diff = (h_res.kp.cusps[0].longitude - expected_lon).abs();
+            if diff > 180.0 {
+                diff = 360.0 - diff;
+            }
+            assert!(
+                diff < 0.05,
+                "KP Horary Seed {} Cusp 1 ({:.4}°) must match seed longitude ({:.4}°)",
+                seed,
+                h_res.kp.cusps[0].longitude,
+                expected_lon
+            );
+        }
+        assert!(kp::kp_horary_seed_longitude(0).is_none());
+        assert!(kp::kp_horary_seed_longitude(250).is_none());
+
+        // 6. Live Transit Kakshya check (every planet gets a valid Kakshya lord)
+        let tr = calculate_transits(&TransitRequest {
+            birth_data: sample_birth(),
+            year: 2026,
+            month: 12,
+            day: 14,
+            hour: 9,
+            minute: 30,
+            tz_offset: 5.5,
+            latitude: 28.6139,
+            longitude: 77.2090,
+        })
+        .expect("transits failed");
+        assert_eq!(tr.transit_planets.len(), 9);
+        for tp in &tr.transit_planets {
+            assert!(!tp.kakshya_lord.is_empty());
+        }
     }
 }

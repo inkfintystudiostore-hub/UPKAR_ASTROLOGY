@@ -4,7 +4,10 @@ use swisseph::{Body, CalcFlags, CalendarType, HouseSystem};
 use crate::constants::*;
 use crate::ephemeris::*;
 use crate::models::*;
-use crate::strengths::{compute_ashtakavarga, compute_shadbala};
+use crate::strengths::{
+    compute_ashtakavarga, compute_avasthas, compute_bhava_bala, compute_shadbala_with_mc,
+    compute_vimsopaka,
+};
 use crate::vargas::varga_rashi;
 
 const VIM_LORDS: [(&str, f64); 9] = [
@@ -248,6 +251,29 @@ fn score_regular_planet(
         }
     }
 
+    // Vimsopaka Bala (16-varga backing) & Baladi/Deeptadi Avastha delivery capacity
+    let vims = compute_vimsopaka(planets);
+    if let Some(v) = vims.get(p_idx) {
+        if v.shodashavarga >= 15.0 {
+            score += 2;
+        } else if v.shodashavarga >= 12.5 {
+            score += 1;
+        } else if v.shodashavarga < 9.0 {
+            score -= 2;
+        }
+    }
+    let avas = compute_avasthas(planets);
+    if let Some(a) = avas.get(p_idx) {
+        if a.baladi.starts_with("Yuva") {
+            score += 1;
+        } else if a.baladi.starts_with("Mrita") {
+            score -= 1;
+        }
+        if a.deeptadi.starts_with("Khala") {
+            score -= 1;
+        }
+    }
+
     (score.clamp(-14, 22), role_tag)
 }
 
@@ -420,6 +446,7 @@ fn compute_domain_scores(
     lagna_rashi: usize,
     planets: &[PlanetPosition],
     shadbala: &[ShadbalaEntry],
+    bhava_bala: &[BhavaBalaEntry],
     av: &AshtakavargaResult,
     jup_r: usize,
     sat_r: usize,
@@ -460,6 +487,14 @@ fn compute_domain_scores(
             if sb.ratio >= 1.15 {
                 sc += 3;
             } else if sb.ratio < 0.85 {
+                sc -= 3;
+            }
+        }
+        // Bhava Bala rank modulation for primary house (1..12)
+        if let Some(bb) = bhava_bala.get(primary_house.saturating_sub(1)) {
+            if bb.rank <= 3 {
+                sc += 3;
+            } else if bb.rank >= 10 {
                 sc -= 3;
             }
         }
@@ -723,7 +758,16 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
         compute_positions(&eph, natal_jd, b.latitude, b.longitude, &b.node_type)?;
     let (natal_sr, natal_ss) =
         compute_sunrise_sunset(&eph, natal_jd, b.tz_offset, b.latitude, b.longitude, b.altitude);
-    let natal_shadbala = compute_shadbala(&natal_lagna, &natal_planets, natal_jd, natal_sr, natal_ss);
+    let mc_sid = eph
+        .houses_ex2(natal_jd, CalcFlags::SIDEREAL, b.latitude, b.longitude, HouseSystem::WholeSign)
+        .ok()
+        .map(|h| normalize_deg(h.ascmc.mc));
+    let natal_shadbala =
+        compute_shadbala_with_mc(&natal_lagna, &natal_planets, natal_jd, natal_sr, natal_ss, mc_sid);
+    let natal_chalit =
+        compute_bhava_chalit(&eph, natal_jd, b.latitude, b.longitude, &natal_lagna, &natal_planets);
+    let natal_bhava_bala =
+        compute_bhava_bala(&natal_lagna, &natal_planets, &natal_shadbala, &natal_chalit);
     let av = compute_ashtakavarga(&natal_lagna, &natal_planets);
     let natal_moon = &natal_planets[1];
     let all_dashas = crate::dashas::compute_all_dashas(b, &natal_lagna, &natal_planets);
@@ -1012,6 +1056,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
             natal_lagna.rashi,
             &natal_planets,
             &natal_shadbala,
+            &natal_bhava_bala,
             &av,
             jup_r,
             sat_r,
@@ -1301,6 +1346,7 @@ pub fn compute_predictions(req: &PredictionRequest) -> Result<PredictionResponse
                 natal_lagna.rashi,
                 &natal_planets,
                 &natal_shadbala,
+                &natal_bhava_bala,
                 &av,
                 jup_r,
                 sat_r,
@@ -1839,6 +1885,7 @@ mod tests {
                 place: "New Delhi".into(),
                 ayanamsha: "Lahiri".into(),
                 node_type: "Mean".into(),
+                horary_seed: None,
             },
             target_year: 2026,
             target_month: 6,

@@ -19,6 +19,9 @@ pub struct BirthData {
     pub ayanamsha: String,
     #[serde(default = "default_node_type")]
     pub node_type: String,
+    /// Optional KP Horary seed number (1..=249) for Prashna cusp rotation
+    #[serde(default)]
+    pub horary_seed: Option<u16>,
 }
 
 fn default_ayanamsha() -> String {

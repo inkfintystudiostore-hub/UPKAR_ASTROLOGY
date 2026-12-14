@@ -654,6 +654,7 @@ mod tests {
             place: "New Delhi".into(),
             ayanamsha: "Lahiri".into(),
             node_type: "Mean".into(),
+            horary_seed: None,
         };
         let b = BirthData {
             name: "Groom".into(),
@@ -670,6 +671,7 @@ mod tests {
             place: "Mumbai".into(),
             ayanamsha: "Lahiri".into(),
             node_type: "Mean".into(),
+            horary_seed: None,
         };
         let res = compute_match(&a, &b).expect("match failed");
         assert_eq!(res.kootas.len(), 8);

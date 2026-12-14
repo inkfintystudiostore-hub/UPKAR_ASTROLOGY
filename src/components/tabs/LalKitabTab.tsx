@@ -82,6 +82,8 @@ export const LalKitabTab: React.FC<Props> = ({ data, birth, chartStyle }) => {
     try {
       const now = new Date();
       const tz = -now.getTimezoneOffset() / 60;
+      const parsedSeed = Number(seedNum);
+      const validSeed = Number.isInteger(parsedSeed) && parsedSeed >= 1 && parsedSeed <= 249 ? parsedSeed : undefined;
       const prashnaBirth: BirthData = {
         name: question.trim() ? `Prashna: ${question.trim().slice(0, 40)}` : "Prashna Horary Chart",
         year: now.getFullYear(),
@@ -97,6 +99,7 @@ export const LalKitabTab: React.FC<Props> = ({ data, birth, chartStyle }) => {
         place: birth.place,
         ayanamsha: "KP",
         node_type: birth.node_type,
+        horary_seed: validSeed,
       };
       const res = await calculateChart(prashnaBirth);
       setPrashnaChart(res);
@@ -112,8 +115,9 @@ export const LalKitabTab: React.FC<Props> = ({ data, birth, chartStyle }) => {
     const topic = PRASHNA_TOPICS.find((t) => t.key === topicKey) || PRASHNA_TOPICS[0];
     const seed = Number(seedNum);
     const seedEntry = Number.isInteger(seed) ? lookupKpHorarySeed(seed) : null;
+    // Backend rotates all 12 Placidus cusps to exact KP Horary Seed when horary_seed is set
     const cuspEntry = prashnaChart.kp.cusps[topic.cusp - 1];
-    const subLordName = seedEntry ? seedEntry.subLord : cuspEntry?.sub_lord || "Jupiter";
+    const subLordName = cuspEntry?.sub_lord || seedEntry?.subLord || "Jupiter";
     const subPlanet = prashnaChart.kp.planets.find((p) => p.planet === subLordName);
     const sigs = subPlanet?.significators || [];
     const hits = sigs.filter((h) => topic.goodHouses.includes(h));

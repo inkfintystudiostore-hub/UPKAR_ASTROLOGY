@@ -80,6 +80,103 @@ fn find_placidus_house(lon: f64, cusps: &[f64; 12]) -> usize {
     1
 }
 
+/// Exact 249-division KP Horary table: returns starting sidereal longitude (0..360) for seed 1..=249
+pub fn kp_horary_seed_longitude(seed: u16) -> Option<f64> {
+    if !(1..=249).contains(&seed) {
+        return None;
+    }
+    let nak_span = 360.0 / 27.0;
+    let eps = 1e-6;
+    let mut idx: u16 = 0;
+
+    for nak in 0..27usize {
+        let nak_start = (nak as f64) * nak_span;
+        let star_idx = nak % 9;
+        let mut cur = nak_start;
+        for step in 0..9usize {
+            let sub_idx = (star_idx + step) % 9;
+            let span = nak_span * (VIM_ORDER[sub_idx].1 / 120.0);
+            let seg_start = cur;
+            let seg_end = cur + span;
+            cur = seg_end;
+
+            let start_sign = ((seg_start + eps) / 30.0).floor() as usize % 12;
+            let end_sign = ((seg_end - eps) / 30.0).floor() as usize % 12;
+
+            if start_sign != end_sign {
+                let boundary = (((start_sign + 1) % 12) as f64) * 30.0;
+                idx += 1;
+                if idx == seed {
+                    return Some(normalize_deg(seg_start + 0.0005));
+                }
+                idx += 1;
+                if idx == seed {
+                    return Some(normalize_deg(boundary + 0.0005));
+                }
+            } else {
+                idx += 1;
+                if idx == seed {
+                    return Some(normalize_deg(seg_start + 0.0005));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Find the exact Julian Day within one sidereal day where `houses_ex2` produces `ascendant == target_asc_sid`.
+/// This yields textbook latitude-accurate Placidus Cusps 1..12 for KP Horary seeds 1..249.
+fn solve_jd_for_ascendant(
+    eph: &Ephemeris,
+    jd_ut: f64,
+    lat: f64,
+    lon: f64,
+    house_sys: HouseSystem,
+    target_asc_sid: f64,
+) -> Option<f64> {
+    let asc_at = |jd: f64| -> Option<f64> {
+        eph.houses_ex2(jd, CalcFlags::SIDEREAL, lat, lon, house_sys)
+            .ok()
+            .map(|h| normalize_deg(h.ascmc.ascendant))
+    };
+    let signed_diff = |a: f64, target: f64| -> f64 {
+        let mut d = normalize_deg(a - target);
+        if d > 180.0 {
+            d -= 360.0;
+        }
+        d
+    };
+
+    const SIDEREAL_DAY: f64 = 0.99726957;
+    const STEPS: usize = 36;
+    let step_dt = SIDEREAL_DAY / (STEPS as f64);
+
+    let mut prev_t = jd_ut;
+    let mut prev_d = signed_diff(asc_at(prev_t)?, target_asc_sid);
+    for k in 1..=STEPS {
+        let cur_t = jd_ut + (k as f64) * step_dt;
+        let cur_d = signed_diff(asc_at(cur_t)?, target_asc_sid);
+        // Crossing from negative to positive (ascendant moves forward through target)
+        if prev_d <= 0.0 && cur_d >= 0.0 && (cur_d - prev_d) < 90.0 {
+            let mut lo = prev_t;
+            let mut hi = cur_t;
+            for _ in 0..32 {
+                let mid = 0.5 * (lo + hi);
+                let md = signed_diff(asc_at(mid)?, target_asc_sid);
+                if md < 0.0 {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            return Some(0.5 * (lo + hi));
+        }
+        prev_t = cur_t;
+        prev_d = cur_d;
+    }
+    None
+}
+
 pub fn compute_kp(
     _eph: &Ephemeris,
     jd_ut: f64,
@@ -88,6 +185,19 @@ pub fn compute_kp(
     planets: &[PlanetPosition],
     vara_lord: &str,
     vim_mahas: &[DashaPeriod],
+) -> Result<KpResult, String> {
+    compute_kp_with_seed(_eph, jd_ut, lat, lon, planets, vara_lord, vim_mahas, None)
+}
+
+pub fn compute_kp_with_seed(
+    _eph: &Ephemeris,
+    jd_ut: f64,
+    lat: f64,
+    lon: f64,
+    planets: &[PlanetPosition],
+    vara_lord: &str,
+    vim_mahas: &[DashaPeriod],
+    horary_seed: Option<u16>,
 ) -> Result<KpResult, String> {
     // Authentic KP always uses Krishnamurti Ayanamsha regardless of chart's Lahiri/other display mode
     let kp_eph = crate::ephemeris::make_ephemeris("KP")?;
@@ -101,9 +211,16 @@ pub fn compute_kp(
     } else {
         HouseSystem::Placidus
     };
+
+    // If KP Horary Seed (1..=249) is provided, rotate Placidus cusps so Cusp 1 = exact Seed longitude
+    let cusp_jd = horary_seed
+        .and_then(kp_horary_seed_longitude)
+        .and_then(|seed_lon| solve_jd_for_ascendant(&kp_eph, jd_ut, lat, lon, house_sys, seed_lon))
+        .unwrap_or(jd_ut);
+
     let houses = kp_eph
-        .houses_ex2(jd_ut, CalcFlags::SIDEREAL, lat, lon, house_sys)
-        .or_else(|_| kp_eph.houses_ex2(jd_ut, CalcFlags::SIDEREAL, lat, lon, HouseSystem::Porphyry))
+        .houses_ex2(cusp_jd, CalcFlags::SIDEREAL, lat, lon, house_sys)
+        .or_else(|_| kp_eph.houses_ex2(cusp_jd, CalcFlags::SIDEREAL, lat, lon, HouseSystem::Porphyry))
         .map_err(|e| format!("KP Placidus houses error: {e:?}"))?;
 
     let mut cusp_lons = [0.0f64; 12];
