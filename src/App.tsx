@@ -603,7 +603,14 @@ export const App: React.FC = () => {
             <>
               {activeTab === "today" && (
                 <>
-                  <TodayBriefTab data={chartData} lang={lang} onNavigate={(tKey) => setActiveTab(tKey)} />
+                  <TodayBriefTab
+                    data={chartData}
+                    lang={lang}
+                    onNavigate={(tKey) => {
+                      if (!READER_TABS.includes(tKey)) setReaderMode("astrologer");
+                      setActiveTab(tKey);
+                    }}
+                  />
                   {readerLocked && (
                     <div
                       className="card"

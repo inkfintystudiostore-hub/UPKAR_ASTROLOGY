@@ -1,5 +1,6 @@
 import React from "react";
 import type { ChartCalculationResponse, ReaderMode } from "../../types/jyotish";
+import { getSavThresholds } from "../../utils/lifeInsights";
 import { getDrishtiRashis } from "./drishti";
 
 interface Props {
@@ -145,12 +146,13 @@ export const HousePlanetInspector: React.FC<Props> = ({
   const lordPlanet = data.planets.find((p) => p.name === lordName);
   const occupants = data.planets.filter((p) => p.house === selectedHouse);
   const savVal = data.ashtakavarga.sav[rashi] ?? 28;
+  const savTh = getSavThresholds(data.ashtakavarga.sav_total);
   const savLabel =
-    savVal >= 30
-      ? "Strong Support (≥30)"
-      : savVal <= 24
-        ? "Needs Effort (≤24)"
-        : "Balanced (25–29)";
+    savVal >= savTh.high
+      ? `Strong Support (≥${savTh.high})`
+      : savVal <= savTh.low
+        ? `Needs Effort (≤${savTh.low})`
+        : `Balanced (${savTh.low + 1}–${savTh.high - 1})`;
 
   // Planets casting Graha Drishti onto this house's rashi
   const d1 = data.vargas[0];
@@ -288,7 +290,7 @@ export const HousePlanetInspector: React.FC<Props> = ({
               <span className="badge badge-own">
                 Lord: {lordName} {lordPlanet ? `in H${lordPlanet.house} (${lordPlanet.dignity})` : ""}
               </span>
-              <span className={`badge ${savVal >= 30 ? "badge-exalted" : savVal <= 24 ? "badge-debilitated" : "badge-neutral"}`}>
+              <span className={`badge ${savVal >= savTh.high ? "badge-exalted" : savVal <= savTh.low ? "badge-debilitated" : "badge-neutral"}`}>
                 SAV: {savVal} · {savLabel}
               </span>
               {selectedBhavaBala && (

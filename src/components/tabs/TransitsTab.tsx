@@ -15,8 +15,8 @@ function vratLabelForTithi(tithi: string): string | null {
   if (tithi.includes("Purnima")) return "Purnima";
   if (tithi.includes("Amavasya")) return "Amavasya";
   if (tithi.includes("Trayodashi")) return "Pradosh Vrat";
-  if (tithi.includes("Chaturdashi") && tithi.includes("Krishna")) return "Masik Shivaratri";
-  if (tithi.includes("Chaturthi")) return tithi.includes("Krishna") ? "Sankashti Chaturthi" : "Vinayaka Chaturthi";
+  if (tithi.includes("Chaturdashi") && (tithi.includes("Krishna") || tithi.startsWith("K-"))) return "Masik Shivaratri";
+  if (tithi.includes("Chaturthi")) return (tithi.includes("Krishna") || tithi.startsWith("K-")) ? "Sankashti Chaturthi" : "Vinayaka Chaturthi";
   if (tithi.includes("Ashtami")) return "Ashtami";
   return null;
 }

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Printer } from "lucide-react";
 import type { BirthData, ChartCalculationResponse, DivisionalChart } from "../../types/jyotish";
 import { localizeDignity, type AppLang } from "../../utils/i18n";
+import { getSavThresholds } from "../../utils/lifeInsights";
 import { build12HousePhaladesh, buildClassicalRemediesAndGuardrails } from "../../utils/phaladesh";
 import { EastIndianChart } from "../charts/EastIndianChart";
 import { SouthIndianChart } from "../charts/SouthIndianChart";
@@ -853,6 +854,7 @@ const Page10AshtakavargaAndBala: React.FC<{
   const yMax = hasLagnaInSav ? 64 : 56;
   const yTicks = hasLagnaInSav ? [0, 8, 16, 24, 32, 40, 48, 56, 64] : [0, 8, 16, 24, 32, 40, 48, 56];
 
+  const savTh = getSavThresholds(data.ashtakavarga.sav_total);
   const savPoints = data.ashtakavarga.sav.map((val, i) => {
     const x = padL + (i + 0.5) * (plotW / 12);
     const y = padT + plotH - (val / yMax) * plotH;
@@ -913,7 +915,7 @@ const Page10AshtakavargaAndBala: React.FC<{
               <tr style={{ fontWeight: 700, background: "#FFF8E1" }}>
                 <td>Shubh (SAV)</td>
                 {data.ashtakavarga.sav.map((v, i) => (
-                  <td key={i} className="mono" style={{ textAlign: "center", color: v >= 30 ? "#1B5E20" : v <= 24 ? "#C62828" : "#111" }}>
+                  <td key={i} className="mono" style={{ textAlign: "center", color: v >= savTh.high ? "#1B5E20" : v <= savTh.low ? "#C62828" : "#111" }}>
                     {v}
                   </td>
                 ))}
@@ -951,12 +953,12 @@ const Page10AshtakavargaAndBala: React.FC<{
               </g>
             );
           })}
-          {/* Average 28 Bindus threshold line */}
+          {/* Average Bindus threshold line (32 with Lagna / 28 without) */}
           <line
             x1={padL}
-            y1={padT + plotH - (28 / yMax) * plotH}
+            y1={padT + plotH - (savTh.avg / yMax) * plotH}
             x2={svgW - padR}
-            y2={padT + plotH - (28 / yMax) * plotH}
+            y2={padT + plotH - (savTh.avg / yMax) * plotH}
             stroke="#D84315"
             strokeDasharray="4 3"
             strokeWidth="1.2"
@@ -973,7 +975,7 @@ const Page10AshtakavargaAndBala: React.FC<{
           />
           {savPoints.map((pt, i) => (
             <g key={i}>
-              <circle cx={pt.x} cy={pt.y} r="3.5" fill={pt.val >= 28 ? "#1B5E20" : "#C62828"} />
+              <circle cx={pt.x} cy={pt.y} r="3.5" fill={pt.val >= savTh.avg ? "#1B5E20" : "#C62828"} />
               <text x={pt.x} y={pt.y - 7} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#111">
                 {pt.val}
               </text>

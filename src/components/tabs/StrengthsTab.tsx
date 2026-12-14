@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import type { ChartCalculationResponse, ChartStyle } from "../../types/jyotish";
+import { getSavThresholds } from "../../utils/lifeInsights";
 import { ChartView } from "../charts/ChartView";
 
 interface Props {
@@ -423,6 +424,7 @@ export const StrengthsTab: React.FC<Props> = ({ data, chartStyle }) => {
                           }, 0)
                     );
                     const grandTotal = colTotals.reduce((a, b) => a + b, 0);
+                    const savTh = getSavThresholds(data.ashtakavarga.sav_total);
                     return (
                       <tr style={{ background: "var(--bg-surface-2)", fontWeight: 700 }}>
                         <td>{avMode === "raw" ? "SAV Total" : avMode === "trikona" ? "Trikona Total" : "Ekadhipatya Total"}</td>
@@ -434,9 +436,9 @@ export const StrengthsTab: React.FC<Props> = ({ data, chartStyle }) => {
                               textAlign: "center",
                               color:
                                 avMode === "raw"
-                                  ? v >= 30
+                                  ? v >= savTh.high
                                     ? "var(--success)"
-                                    : v <= 24
+                                    : v <= savTh.low
                                       ? "var(--danger)"
                                       : "var(--text-primary)"
                                   : "var(--text-primary)",

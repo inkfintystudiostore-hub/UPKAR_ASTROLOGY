@@ -41,7 +41,7 @@ export const TodayBriefTab: React.FC<Props> = ({ data, lang = "en", onNavigate }
     const now = new Date();
     let cancelled = false;
     setLoading(true);
-    calculatePredictions(data.birth_data, now.getFullYear(), now.getMonth() + 1, now.getDate())
+    calculatePredictions(data.birth_data, now.getFullYear(), now.getMonth() + 1, now.getDate(), 360)
       .then((res) => {
         if (!cancelled) setPred(res);
       })
@@ -65,8 +65,14 @@ export const TodayBriefTab: React.FC<Props> = ({ data, lang = "en", onNavigate }
     .sort((a, bSlot) => bSlot.score - a.score)
     .slice(0, 2);
 
-  const nowYear = new Date().getFullYear();
-  const thisYearEntry = pred?.hundred_year.find((y) => y.year === nowYear);
+  const now = new Date();
+  const nowYear = now.getFullYear();
+  let ageCalc = nowYear - b.year;
+  if (now.getMonth() + 1 < b.month || (now.getMonth() + 1 === b.month && now.getDate() < b.day)) {
+    ageCalc -= 1;
+  }
+  const currentAge = Math.max(0, Math.min(100, ageCalc));
+  const thisYearEntry = pred?.hundred_year[currentAge] ?? pred?.hundred_year.find((y) => y.year === nowYear);
   const nextShift = pred?.turning_points[0];
   const topYogas = data.yogas.filter((y) => y.category !== "Dosha").slice(0, 4);
 
@@ -261,7 +267,7 @@ export const TodayBriefTab: React.FC<Props> = ({ data, lang = "en", onNavigate }
         <div className="card">
           <div className="card-header">
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <Calendar size={14} /> {t.currentChapter} ({nowYear})
+              <Calendar size={14} /> {t.currentChapter} ({thisYearEntry ? `Age ${thisYearEntry.age} · ${thisYearEntry.year}` : nowYear})
             </span>
           </div>
           <div className="card-body" style={{ fontSize: 12.5 }}>
