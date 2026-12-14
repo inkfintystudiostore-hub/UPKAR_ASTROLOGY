@@ -171,6 +171,20 @@ export const HousePlanetInspector: React.FC<Props> = ({
   const selectedSb = selectedPlanet
     ? data.shadbala.find((s) => s.planet === selectedPlanet.name)
     : null;
+  const selectedVim = selectedPlanet
+    ? data.vimsopaka?.find((v) => v.planet === selectedPlanet.name)
+    : null;
+  const selectedAvastha = selectedPlanet
+    ? data.avasthas?.find((a) => a.planet === selectedPlanet.name)
+    : null;
+  const selectedChalit = selectedPlanet
+    ? data.bhava_chalit?.placements.find((c) => c.id === selectedPlanet.id)
+    : null;
+  const selectedLk = selectedPlanet
+    ? data.lal_kitab?.planets.find((l) => l.id === selectedPlanet.id)
+    : null;
+  const selectedBhavaBala = data.bhava_bala?.find((b) => b.house === selectedHouse);
+  const chalitHouseEntry = data.bhava_chalit?.cusps.find((c) => c.house === selectedHouse);
 
   const relatedYogas = data.yogas.filter((y) =>
     selectedPlanet
@@ -214,6 +228,24 @@ export const HousePlanetInspector: React.FC<Props> = ({
                 <span className="badge badge-exalted">
                   Shadbala: {selectedSb.strength_label} ({selectedSb.ratio.toFixed(2)}x)
                 </span>
+              )}
+              {selectedVim && (
+                <span className={`badge ${selectedVim.shodashavarga >= 13 ? "badge-exalted" : "badge-neutral"}`}>
+                  Vimsopaka (16): {selectedVim.shodashavarga.toFixed(1)}/20
+                </span>
+              )}
+              {selectedAvastha && (
+                <span className="badge badge-neutral">
+                  {selectedAvastha.baladi.split(" ")[0]} · {selectedAvastha.deeptadi.split(" ")[0]}
+                </span>
+              )}
+              {selectedChalit?.shifted && (
+                <span className="badge badge-warn">
+                  Sripati Chalit: H{selectedChalit.rashi_house} → H{selectedChalit.chalit_house}
+                </span>
+              )}
+              {selectedLk && selectedLk.natal_house === selectedLk.pakka_ghar && (
+                <span className="badge badge-own">Lal Kitab Pakka Ghar</span>
               )}
               {(selectedPlanet.name === mahadasha || selectedPlanet.name === antardasha) && (
                 <span className="badge badge-warn">Active in Current Dasha ({mahadasha}/{antardasha})</span>
@@ -259,6 +291,24 @@ export const HousePlanetInspector: React.FC<Props> = ({
               <span className={`badge ${savVal >= 30 ? "badge-exalted" : savVal <= 24 ? "badge-debilitated" : "badge-neutral"}`}>
                 SAV: {savVal} · {savLabel}
               </span>
+              {selectedBhavaBala && (
+                <span
+                  className={`badge ${
+                    selectedBhavaBala.rank <= 3
+                      ? "badge-exalted"
+                      : selectedBhavaBala.rank >= 10
+                        ? "badge-debilitated"
+                        : "badge-neutral"
+                  }`}
+                >
+                  Bhava Bala: #{selectedBhavaBala.rank} ({selectedBhavaBala.total_rupas.toFixed(2)} R)
+                </span>
+              )}
+              {chalitHouseEntry && (
+                <span className="badge badge-neutral">
+                  Chalit: {chalitHouseEntry.planets.length ? chalitHouseEntry.planets.join(", ") : "Empty"}
+                </span>
+              )}
               {dashaActivated && (
                 <span className="badge badge-warn">Activated Now ({mahadasha}/{antardasha})</span>
               )}

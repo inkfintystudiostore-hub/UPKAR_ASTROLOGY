@@ -263,33 +263,52 @@ export const BasicsTab: React.FC<Props> = ({ data, chartStyle, readerMode }) => 
                 </tr>
               </thead>
               <tbody>
-                {allRows.map((pl) => (
-                  <tr key={pl.id}>
-                    <td style={{ fontWeight: 700 }}>
-                      {pl.name} <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>({pl.abbr})</span>
-                    </td>
-                    <td>{pl.rashi_name}</td>
-                    <td className="mono">{pl.dms}</td>
-                    <td>
-                      {pl.nakshatra_name} <span style={{ color: "var(--text-muted)" }}>P{pl.pada}</span>
-                    </td>
-                    <td>{pl.nakshatra_lord}</td>
-                    <td style={{ textAlign: "center", fontWeight: 600 }}>{pl.house}</td>
-                    <td>
-                      <span className={dignityBadgeClass(pl.dignity)}>{pl.dignity}</span>
-                    </td>
-                    <td>
-                      {pl.karaka && <span className="badge badge-accent">{pl.karaka}</span>}
-                    </td>
-                    <td style={{ display: "flex", gap: 4 }}>
-                      {pl.retrograde && pl.abbr !== "Ra" && pl.abbr !== "Ke" && (
-                        <span className="badge badge-warn">Retro</span>
-                      )}
-                      {pl.combust && <span className="badge badge-debilitated">Combust</span>}
-                      {pl.vargottama && <span className="badge badge-exalted">Vargottama</span>}
-                    </td>
-                  </tr>
-                ))}
+                {allRows.map((pl) => {
+                  const chalit = data.bhava_chalit?.placements.find((c) => c.id === pl.id);
+                  const avastha = data.avasthas?.find((a) => a.planet === pl.name);
+                  return (
+                    <tr key={pl.id}>
+                      <td style={{ fontWeight: 700 }}>
+                        {pl.name} <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>({pl.abbr})</span>
+                      </td>
+                      <td>{pl.rashi_name}</td>
+                      <td className="mono">{pl.dms}</td>
+                      <td>
+                        {pl.nakshatra_name} <span style={{ color: "var(--text-muted)" }}>P{pl.pada}</span>
+                      </td>
+                      <td>{pl.nakshatra_lord}</td>
+                      <td style={{ textAlign: "center", fontWeight: 600 }}>
+                        {pl.house}
+                        {chalit?.shifted && (
+                          <span
+                            title={`Shifts to House ${chalit.chalit_house} in Sripati Bhava Chalit`}
+                            style={{ marginLeft: 4, fontSize: 10.5, color: "var(--accent)", fontWeight: 700 }}
+                          >
+                            →{chalit.chalit_house}
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        <span className={dignityBadgeClass(pl.dignity)}>{pl.dignity}</span>
+                      </td>
+                      <td>
+                        {pl.karaka && <span className="badge badge-accent">{pl.karaka}</span>}
+                      </td>
+                      <td style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                        {pl.retrograde && pl.abbr !== "Ra" && pl.abbr !== "Ke" && (
+                          <span className="badge badge-warn">Retro</span>
+                        )}
+                        {pl.combust && <span className="badge badge-debilitated">Combust</span>}
+                        {pl.vargottama && <span className="badge badge-exalted">Vargottama</span>}
+                        {avastha && (
+                          <span className="badge badge-neutral" title={`Baladi: ${avastha.baladi} · Deeptadi: ${avastha.deeptadi}`}>
+                            {avastha.baladi.split(" ")[0]}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -51,6 +51,34 @@ export const ReportsTab: React.FC<Props> = ({ data }) => {
       {/* 1. LIFE BLUEPRINTS */}
       {sub === "blueprints" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          {data.bhava_bala && data.bhava_bala.length > 0 && (
+            <div className="card" style={{ borderLeft: "4px solid var(--accent-2)" }}>
+              <div className="card-header">
+                <span>Strongest Life Areas (Bhava Bala Top Houses)</span>
+                <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 400 }}>
+                  Ranked by Classical Bhava Bala (Rupas)
+                </span>
+              </div>
+              <div className="card-body" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {[...data.bhava_bala]
+                  .sort((a, b) => a.rank - b.rank)
+                  .slice(0, 4)
+                  .map((b) => (
+                    <span key={b.house} className="badge badge-exalted" style={{ fontSize: 11.5 }}>
+                      #{b.rank} House {b.house} ({b.rashi_name.split(" ")[0]} · {b.total_rupas.toFixed(2)} R)
+                    </span>
+                  ))}
+                {[...data.bhava_bala]
+                  .sort((a, b) => b.rank - a.rank)
+                  .slice(0, 2)
+                  .map((b) => (
+                    <span key={b.house} className="badge badge-warn" style={{ fontSize: 11.5 }}>
+                      Needs Care: House {b.house} (#{b.rank} · {b.total_rupas.toFixed(2)} R)
+                    </span>
+                  ))}
+              </div>
+            </div>
+          )}
           {blueprints.map((bp) => (
             <div key={bp.id} className="card" style={{ borderLeft: `4px solid ${scoreColor(bp.score)}` }}>
               <div className="card-header" style={{ flexWrap: "wrap", gap: 8 }}>
@@ -134,6 +162,35 @@ export const ReportsTab: React.FC<Props> = ({ data }) => {
               </div>
             ))}
           </div>
+          {data.lal_kitab && data.lal_kitab.rinas.some((r) => r.present) && (
+            <div style={{ borderTop: "1px solid var(--border)", padding: "12px 14px" }}>
+              <div style={{ fontWeight: 700, fontSize: 12.5, marginBottom: 8, color: "var(--accent)" }}>
+                Lal Kitab Karmic Debts (Rinas) Detected
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 10 }}>
+                {data.lal_kitab.rinas
+                  .filter((r) => r.present)
+                  .map((r) => (
+                    <div
+                      key={r.name}
+                      style={{
+                        padding: "9px 11px",
+                        borderRadius: 7,
+                        background: "var(--bg-surface-2)",
+                        border: "1px solid var(--border)",
+                        fontSize: 11.5,
+                      }}
+                    >
+                      <div style={{ fontWeight: 700, marginBottom: 3 }}>{r.name}</div>
+                      <div style={{ color: "var(--text-secondary)", marginBottom: 4 }}>{r.effect}</div>
+                      <div style={{ color: "var(--accent)" }}>
+                        <strong>Upaya:</strong> {r.remedy}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

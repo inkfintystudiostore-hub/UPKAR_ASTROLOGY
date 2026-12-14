@@ -1,4 +1,6 @@
-use chrono::{NaiveDate, Utc};
+use chrono::NaiveDate;
+#[cfg(not(target_arch = "wasm32"))]
+use chrono::Utc;
 use swisseph::CalendarType;
 
 use crate::constants::{PLANET_NAMES, RASHI_LORD_IDX, RASHI_NAMES};
@@ -79,6 +81,11 @@ fn now_jd_ut() -> f64 {
     {
         2461000.5
     }
+}
+
+pub fn current_year() -> i32 {
+    let (y, _, _, _) = swisseph::date::revjul(now_jd_ut(), CalendarType::Gregorian);
+    y
 }
 
 fn fmt_jd_date(jd_ut: f64, tz_offset: f64) -> String {

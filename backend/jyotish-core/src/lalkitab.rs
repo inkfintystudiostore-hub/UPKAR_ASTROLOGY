@@ -68,8 +68,8 @@ fn lal_kitab_upaya(p_idx: usize, house: usize) -> String {
 }
 
 pub fn compute_lal_kitab(planets: &[PlanetPosition], birth_year: i32) -> LalKitabResult {
-    // Current reference year (approximate; frontend can also compute any age via varshphal table)
-    let age = (2026 - birth_year).clamp(1, 100) as usize;
+    let cur_year = crate::dashas::current_year();
+    let age = (cur_year - birth_year + 1).clamp(1, 100) as usize;
 
     let mut lk_planets = Vec::with_capacity(planets.len());
     let mut chart_placements = Vec::with_capacity(planets.len());

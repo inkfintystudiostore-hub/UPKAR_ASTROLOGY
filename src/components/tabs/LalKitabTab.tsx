@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { calculateChart } from "../../services/api";
 import type { BirthData, ChartCalculationResponse, ChartStyle, DivisionalChart } from "../../types/jyotish";
+import { lookupKpHorarySeed } from "../../utils/kpHorary249";
 import { ChartView } from "../charts/ChartView";
 
 interface Props {
@@ -110,12 +111,9 @@ export const LalKitabTab: React.FC<Props> = ({ data, birth, chartStyle }) => {
     if (!prashnaChart) return null;
     const topic = PRASHNA_TOPICS.find((t) => t.key === topicKey) || PRASHNA_TOPICS[0];
     const seed = Number(seedNum);
-    const hasSeed = Number.isInteger(seed) && seed >= 1 && seed <= 249;
-    // Map KP Horary seed 1..249 to zodiac cusp index if provided, otherwise use live Prashna cusp
+    const seedEntry = Number.isInteger(seed) ? lookupKpHorarySeed(seed) : null;
     const cuspEntry = prashnaChart.kp.cusps[topic.cusp - 1];
-    const subLordName = hasSeed
-      ? ["Ketu", "Venus", "Sun", "Moon", "Mars", "Rahu", "Jupiter", "Saturn", "Mercury"][(seed - 1) % 9]
-      : cuspEntry?.sub_lord || "Jupiter";
+    const subLordName = seedEntry ? seedEntry.subLord : cuspEntry?.sub_lord || "Jupiter";
     const subPlanet = prashnaChart.kp.planets.find((p) => p.planet === subLordName);
     const sigs = subPlanet?.significators || [];
     const hits = sigs.filter((h) => topic.goodHouses.includes(h));
@@ -145,7 +143,7 @@ export const LalKitabTab: React.FC<Props> = ({ data, birth, chartStyle }) => {
       moonNak: `${moon.nakshatra_name} P${moon.pada}`,
       verdict,
       badge,
-      usedSeed: hasSeed ? seed : null,
+      usedSeed: seedEntry,
     };
   }, [prashnaChart, topicKey, seedNum]);
 
@@ -372,11 +370,13 @@ export const LalKitabTab: React.FC<Props> = ({ data, birth, chartStyle }) => {
                     <div className="kv-row">
                       <span className="kv-label">
                         {prashnaVerdict.usedSeed
-                          ? `KP Seed #${prashnaVerdict.usedSeed} Sub-Lord`
+                          ? `KP Seed #${prashnaVerdict.usedSeed.seed} (${prashnaVerdict.usedSeed.rashiName.split(" ")[0]})`
                           : `Cusp ${prashnaVerdict.topic.cusp} Sub-Lord`}
                       </span>
                       <span className="kv-val" style={{ fontWeight: 700, color: "var(--accent)" }}>
-                        {prashnaVerdict.subLordName}
+                        {prashnaVerdict.usedSeed
+                          ? `${prashnaVerdict.usedSeed.signLord} / ${prashnaVerdict.usedSeed.starLord} / ${prashnaVerdict.usedSeed.subLord}`
+                          : prashnaVerdict.subLordName}
                       </span>
                     </div>
                     <div className="kv-row">

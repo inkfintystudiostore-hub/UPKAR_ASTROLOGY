@@ -225,6 +225,7 @@ export const TransitsTab: React.FC<Props> = ({ birth, chartStyle }) => {
                       <th>H / Lagna</th>
                       <th>H / Moon</th>
                       <th>BAV / SAV</th>
+                      <th>Kakshya (3°45')</th>
                       <th>Status</th>
                       <th>Vedha</th>
                     </tr>
@@ -241,6 +242,24 @@ export const TransitsTab: React.FC<Props> = ({ birth, chartStyle }) => {
                         <td style={{ textAlign: "center", fontWeight: 700 }}>{tp.house_from_moon}</td>
                         <td className="mono">
                           {tp.bav_bindus} / {tp.sav_bindus}
+                        </td>
+                        <td>
+                          {tp.kakshya_lord ? (
+                            <span
+                              className={`badge ${
+                                tp.abbr === "Ra" || tp.abbr === "Ke"
+                                  ? "badge-neutral"
+                                  : tp.kakshya_bindu
+                                    ? "badge-exalted"
+                                    : "badge-warn"
+                              }`}
+                            >
+                              {tp.kakshya_lord.slice(0, 3)}{" "}
+                              {tp.abbr === "Ra" || tp.abbr === "Ke" ? "" : tp.kakshya_bindu ? "✓1" : "·0"}
+                            </span>
+                          ) : (
+                            "—"
+                          )}
                         </td>
                         <td>
                           <span

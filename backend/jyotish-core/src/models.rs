@@ -567,6 +567,10 @@ pub struct TransitPlanet {
     pub vedha_blocked: bool,
     pub vedha_by: Option<String>,
     pub note: String,
+    #[serde(default)]
+    pub kakshya_lord: String,
+    #[serde(default)]
+    pub kakshya_bindu: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

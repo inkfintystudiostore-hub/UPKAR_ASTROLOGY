@@ -97,6 +97,19 @@ pub fn compute_transit_and_muhurta(req: &TransitRequest) -> Result<TransitAndMuh
 
         let bav_b = if i < 7 { av.bav[i].bindus[tp.rashi] } else { 0 };
         let sav_b = av.sav[tp.rashi];
+
+        // Classical 3°45' Kakshya lord & Prastarashtakavarga bindu check
+        // Order: Sat(6), Jup(4), Mar(2), Sun(0), Ven(5), Mer(3), Moo(1), Lagna(7)
+        const KAKSHYA_NAMES: [&str; 8] = ["Saturn", "Jupiter", "Mars", "Sun", "Venus", "Mercury", "Moon", "Lagna"];
+        const KAKSHYA_CONTRIB_IDX: [usize; 8] = [6, 4, 2, 0, 5, 3, 1, 7];
+        let k_idx = ((tp.degree_in_rashi / 3.75).floor() as usize).min(7);
+        let kakshya_lord = KAKSHYA_NAMES[k_idx].to_string();
+        let kakshya_bindu = if i < 7 {
+            av.bav[i].prastara[KAKSHYA_CONTRIB_IDX[k_idx]][tp.rashi] == 1
+        } else {
+            false
+        };
+
         let note = if favorable && !vedha_blocked {
             format!("Favorable Gochara in house {h_moon} from Moon")
         } else if favorable && vedha_blocked {
@@ -123,6 +136,8 @@ pub fn compute_transit_and_muhurta(req: &TransitRequest) -> Result<TransitAndMuh
             vedha_blocked,
             vedha_by,
             note,
+            kakshya_lord,
+            kakshya_bindu,
         });
     }
 

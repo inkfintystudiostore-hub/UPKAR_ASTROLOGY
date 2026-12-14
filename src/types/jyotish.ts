@@ -481,6 +481,8 @@ export interface TransitPlanet {
   vedha_blocked: boolean;
   vedha_by: string | null;
   note: string;
+  kakshya_lord?: string;
+  kakshya_bindu?: boolean;
 }
 
 export interface ChoghadiyaSlot {
