@@ -1,5 +1,8 @@
 use crate::constants::*;
-use crate::models::{AshtakavargaResult, AshtakavargaTable, PlanetPosition, ShadbalaEntry};
+use crate::models::{
+    AshtakavargaResult, AshtakavargaTable, BhavaBalaEntry, BhavaChalitResult, MaitriRow,
+    PlanetAvasthaEntry, PlanetPosition, ShadbalaEntry, VimsopakaEntry,
+};
 use crate::vargas::varga_rashi;
 
 /// Classical Parashara Bhinnashtakavarga benefic house tables (1-indexed offsets from each reference)
@@ -155,10 +158,12 @@ pub fn compute_ashtakavarga(lagna: &PlanetPosition, planets: &[PlanetPosition]) 
     for p_idx in 0..7 {
         let rules = bav_rules(p_idx);
         let mut bindus = [0u8; 12];
+        let mut prastara = [[0u8; 12]; 8];
         for (ref_idx, &ref_rashi) in refs.iter().enumerate() {
             for &h in rules[ref_idx] {
                 let target = (ref_rashi + h - 1) % 12;
                 bindus[target] += 1;
+                prastara[ref_idx][target] = 1;
             }
         }
         let total: u16 = bindus.iter().map(|&x| x as u16).sum();
@@ -174,6 +179,7 @@ pub fn compute_ashtakavarga(lagna: &PlanetPosition, planets: &[PlanetPosition]) 
             total,
             trikona_reduced: tri,
             ekadhipatya_reduced: eka,
+            prastara,
         });
     }
 
@@ -523,4 +529,264 @@ pub fn compute_shadbala_with_mc(
     }
 
     out
+}
+
+/// Compute Panchadha Maitri (5-fold friendship: Naisargika + Tatkalika) for Sun..Saturn
+pub fn compute_panchadha_maitri_matrix(planets: &[PlanetPosition]) -> [[i8; 7]; 7] {
+    let mut mat = [[0i8; 7]; 7];
+    for i in 0..7 {
+        for j in 0..7 {
+            if i == j {
+                mat[i][j] = 9; // Self sentinel
+                continue;
+            }
+            let nat = NAISARGIKA_MAITRI[i][j];
+            let house_diff = ((planets[j].rashi + 12 - planets[i].rashi) % 12) + 1;
+            let temp: i8 = if matches!(house_diff, 2 | 3 | 4 | 10 | 11 | 12) { 1 } else { -1 };
+            mat[i][j] = nat + temp; // -2..=+2
+        }
+    }
+    mat
+}
+
+pub fn compute_panchadha_maitri(planets: &[PlanetPosition]) -> Vec<MaitriRow> {
+    let mat = compute_panchadha_maitri_matrix(planets);
+    (0..7)
+        .map(|i| MaitriRow {
+            planet: PLANET_NAMES[i].to_string(),
+            relations: (0..7)
+                .map(|j| match mat[i][j] {
+                    9 => "Self",
+                    2 => "Adhi Mitra",
+                    1 => "Mitra",
+                    0 => "Sama",
+                    -1 => "Shatru",
+                    _ => "Adhi Shatru",
+                }
+                .to_string())
+                .collect(),
+        })
+        .collect()
+}
+
+/// Classical BPHS Vimsopaka Bala (0..20 scale) across Shadvarga, Saptavarga, Dashavarga, Shodashavarga
+pub fn compute_vimsopaka(planets: &[PlanetPosition]) -> Vec<VimsopakaEntry> {
+    let maitri = compute_panchadha_maitri_matrix(planets);
+
+    let varga_pts = |p_idx: usize, rashi: usize| -> f64 {
+        let lord = RASHI_LORD_IDX[rashi];
+        if lord == p_idx || rashi == EXALTATION_SIGN[p_idx] {
+            return 20.0;
+        }
+        match maitri[p_idx][lord] {
+            2 => 18.0,  // Adhi Mitra
+            1 => 15.0,  // Mitra
+            0 => 10.0,  // Sama
+            -1 => 7.0,  // Shatru
+            _ => 5.0,   // Adhi Shatru
+        }
+    };
+
+    let shadvarga_w: &[(u32, f64)] = &[(1, 6.0), (2, 2.0), (3, 4.0), (9, 5.0), (12, 2.0), (30, 1.0)];
+    let saptavarga_w: &[(u32, f64)] = &[(1, 5.0), (2, 2.0), (3, 3.0), (7, 2.5), (9, 4.5), (12, 2.0), (30, 1.0)];
+    let dashavarga_w: &[(u32, f64)] = &[
+        (1, 3.0), (2, 1.5), (3, 1.5), (7, 1.5), (9, 1.5),
+        (10, 1.5), (12, 1.5), (16, 1.5), (30, 1.5), (60, 5.0),
+    ];
+    let shodashavarga_w: &[(u32, f64)] = &[
+        (1, 3.5), (2, 1.0), (3, 1.0), (4, 0.5), (7, 0.5), (9, 3.0), (10, 0.5), (12, 0.5),
+        (16, 2.0), (20, 0.5), (24, 0.5), (27, 0.5), (30, 1.0), (40, 0.5), (45, 0.5), (60, 4.0),
+    ];
+
+    let score_group = |p_idx: usize, lon: f64, weights: &[(u32, f64)]| -> f64 {
+        let sum: f64 = weights
+            .iter()
+            .map(|&(d, w)| w * varga_pts(p_idx, varga_rashi(lon, d)) / 20.0)
+            .sum();
+        (sum * 100.0).round() / 100.0
+    };
+
+    (0..7)
+        .map(|i| {
+            let lon = planets[i].longitude;
+            let shad = score_group(i, lon, shadvarga_w);
+            let sapta = score_group(i, lon, saptavarga_w);
+            let dasha = score_group(i, lon, dashavarga_w);
+            let shodasha = score_group(i, lon, shodashavarga_w);
+            let label = if shodasha >= 16.0 {
+                "Excellent"
+            } else if shodasha >= 13.0 {
+                "Strong"
+            } else if shodasha >= 10.0 {
+                "Moderate"
+            } else {
+                "Weak"
+            };
+            VimsopakaEntry {
+                planet: PLANET_NAMES[i].to_string(),
+                shadvarga: shad,
+                saptavarga: sapta,
+                dashavarga: dasha,
+                shodashavarga: shodasha,
+                label: label.to_string(),
+            }
+        })
+        .collect()
+}
+
+/// Classical BPHS Bhava Bala (Bhavadhipati + Bhava Dig + Bhava Drishti) for houses 1..12
+pub fn compute_bhava_bala(
+    lagna: &PlanetPosition,
+    planets: &[PlanetPosition],
+    shadbala: &[ShadbalaEntry],
+    chalit: &BhavaChalitResult,
+) -> Vec<BhavaBalaEntry> {
+    let cusp_lon = |h_idx: usize| -> f64 {
+        chalit
+            .cusps
+            .get(h_idx)
+            .map(|c| c.madhya_lon)
+            .unwrap_or_else(|| normalize_deg(lagna.longitude + (h_idx as f64) * 30.0))
+    };
+    let asc = cusp_lon(0);
+    let ic = cusp_lon(3);
+    let desc = cusp_lon(6);
+    let mc = cusp_lon(9);
+
+    let moon_sun_diff = normalize_deg(planets[1].longitude - planets[0].longitude);
+    let waxing_moon = moon_sun_diff < 180.0;
+
+    let mut entries = Vec::with_capacity(12);
+    for h in 0..12 {
+        let m_lon = cusp_lon(h);
+        let rashi = (m_lon / 30.0).floor() as usize % 12;
+        let deg_in_sign = m_lon % 30.0;
+        let lord_idx = RASHI_LORD_IDX[rashi];
+        let bhavadhipati = shadbala.get(lord_idx).map(|s| s.total_virupas).unwrap_or(300.0);
+
+        // Classical sign-type directional power point (BPHS Ch. 27)
+        let power_pt = match rashi {
+            2 | 5 | 6 | 10 => asc, // Nara (Human): Gem, Vir, Lib, Aqu -> 1st
+            8 => if deg_in_sign < 15.0 { asc } else { mc }, // Sag: 1st half Nara, 2nd half Chatushpada
+            9 => if deg_in_sign < 15.0 { mc } else { ic },  // Cap: 1st half Chatushpada, 2nd half Jalachara
+            3 | 11 => ic,          // Jalachara (Watery): Can, Pis -> 4th
+            7 => desc,             // Keeta (Insect): Sco -> 7th
+            _ => mc,               // Chatushpada (Quadruped): Ari, Tau, Leo -> 10th
+        };
+        let mut arc = (m_lon - power_pt).abs();
+        if arc > 180.0 {
+            arc = 360.0 - arc;
+        }
+        let bhava_dig = ((1.0 - arc / 180.0) * 60.0).max(0.0);
+
+        // Bhava Drishti Bala: planetary aspects on house midpoint
+        let mut drishti = 0.0;
+        for j in 0..7 {
+            let dist = normalize_deg(m_lon - planets[j].longitude);
+            let mut aspect_val = match dist as u32 {
+                30..=59 => (dist - 30.0) / 2.0,
+                60..=89 => 15.0 + (dist - 60.0),
+                90..=119 => 45.0 - (dist - 90.0) / 2.0,
+                120..=149 => 30.0 - (dist - 120.0),
+                150..=179 => (dist - 150.0) * 2.0,
+                180..=299 => (300.0 - dist) / 2.0,
+                _ => 0.0,
+            };
+            let h_diff = ((rashi + 12 - planets[j].rashi) % 12) + 1;
+            if (j == 2 && (h_diff == 4 || h_diff == 8))
+                || (j == 4 && (h_diff == 5 || h_diff == 9))
+                || (j == 6 && (h_diff == 3 || h_diff == 10))
+            {
+                aspect_val = aspect_val.max(60.0);
+            }
+            // Per BPHS: Jupiter & Mercury give full positive drishti; other benefics +1/4; malefics -1/4
+            drishti += match j {
+                3 | 4 => aspect_val,
+                5 => aspect_val / 4.0,
+                1 => if waxing_moon { aspect_val / 4.0 } else { -aspect_val / 4.0 },
+                _ => -aspect_val / 4.0,
+            };
+        }
+
+        let total = bhavadhipati + bhava_dig + drishti;
+        let r1 = |v: f64| (v * 10.0).round() / 10.0;
+        entries.push(BhavaBalaEntry {
+            house: h + 1,
+            rashi_name: RASHI_NAMES[rashi].to_string(),
+            lord: PLANET_NAMES[lord_idx].to_string(),
+            bhavadhipati_bala: r1(bhavadhipati),
+            bhava_dig_bala: r1(bhava_dig),
+            bhava_drishti_bala: r1(drishti),
+            total_virupas: r1(total),
+            total_rupas: ((total / 60.0) * 100.0).round() / 100.0,
+            rank: 1,
+        });
+    }
+
+    let mut order: Vec<usize> = (0..12).collect();
+    order.sort_by(|&a, &b| entries[b].total_virupas.partial_cmp(&entries[a].total_virupas).unwrap_or(std::cmp::Ordering::Equal));
+    for (rank_idx, &h_idx) in order.iter().enumerate() {
+        entries[h_idx].rank = rank_idx + 1;
+    }
+
+    entries
+}
+
+/// Classical Planetary Avasthas (Baladi, Jagradadi, Deeptadi) for Sun..Saturn
+pub fn compute_avasthas(planets: &[PlanetPosition]) -> Vec<PlanetAvasthaEntry> {
+    let maitri = compute_panchadha_maitri_matrix(planets);
+    (0..7)
+        .map(|i| {
+            let p = &planets[i];
+            let is_odd = p.rashi % 2 == 0;
+            let raw_band = ((p.degree_in_rashi / 6.0).floor() as usize).min(4);
+            let band = if is_odd { raw_band } else { 4 - raw_band };
+            let (baladi, baladi_effect) = match band {
+                0 => ("Bala (Infant)", "Quarter (25%)"),
+                1 => ("Kumara (Adolescent)", "Half (50%)"),
+                2 => ("Yuva (Youth)", "Full (100%)"),
+                3 => ("Vriddha (Old)", "Minimal (~10%)"),
+                _ => ("Mrita (Dead)", "Negligible"),
+            };
+
+            let lord = RASHI_LORD_IDX[p.rashi];
+            let rel = if lord == i { 9 } else { maitri[i][lord] };
+
+            let jagradadi = if p.dignity == "Exalted" || p.dignity == "Moolatrikona" || p.dignity == "Own Sign" {
+                "Jagrata (Awake — Full)"
+            } else if rel >= 0 {
+                "Swapna (Dreaming — Medium)"
+            } else {
+                "Sushupti (Asleep — Low)"
+            };
+
+            let deeptadi = if p.combust {
+                "Vikala (Combust)"
+            } else if p.dignity == "Exalted" {
+                "Deepta (Radiant)"
+            } else if p.dignity == "Own Sign" || p.dignity == "Moolatrikona" {
+                "Swastha (Content)"
+            } else if p.dignity == "Debilitated" {
+                "Deena (Depressed)"
+            } else if p.retrograde {
+                "Shakta (Capable / Retro)"
+            } else {
+                match rel {
+                    2 => "Mudita (Delighted)",
+                    1 => "Shanta (Peaceful)",
+                    0 => "Shakta (Capable)",
+                    -1 => "Peedita (Troubled)",
+                    _ => "Khala (Afflicted)",
+                }
+            };
+
+            PlanetAvasthaEntry {
+                planet: PLANET_NAMES[i].to_string(),
+                baladi: baladi.to_string(),
+                baladi_effect: baladi_effect.to_string(),
+                jagradadi: jagradadi.to_string(),
+                deeptadi: deeptadi.to_string(),
+            }
+        })
+        .collect()
 }

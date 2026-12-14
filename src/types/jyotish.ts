@@ -8,7 +8,9 @@ export type AyanamshaType =
   | "KP"
   | "Yukteswar"
   | "FaganBradley"
-  | "PushyaPaksha";
+  | "PushyaPaksha"
+  | "Aryabhata"
+  | "SuryaSiddhanta";
 
 export interface BirthData {
   name: string;
@@ -203,6 +205,97 @@ export interface AshtakavargaTable {
   total: number;
   trikona_reduced: number[];
   ekadhipatya_reduced: number[];
+  prastara?: number[][]; // 8 contributors (Sun..Sat, Lagna) x 12 rashis
+}
+
+export interface BhavaCusp {
+  house: number;
+  madhya_lon: number;
+  madhya_rashi: number;
+  madhya_rashi_name: string;
+  madhya_dms: string;
+  sandhi_start_lon: number;
+  sandhi_start_dms: string;
+  sandhi_end_lon: number;
+  sandhi_end_dms: string;
+  planets: string[];
+}
+
+export interface BhavaChalitPlacement {
+  id: string;
+  name: string;
+  abbr: string;
+  rashi_house: number;
+  chalit_house: number;
+  shifted: boolean;
+}
+
+export interface BhavaChalitResult {
+  system: string;
+  cusps: BhavaCusp[];
+  placements: BhavaChalitPlacement[];
+  chart: DivisionalChart;
+}
+
+export interface VimsopakaEntry {
+  planet: string;
+  shadvarga: number;
+  saptavarga: number;
+  dashavarga: number;
+  shodashavarga: number;
+  label: string;
+}
+
+export interface BhavaBalaEntry {
+  house: number;
+  rashi_name: string;
+  lord: string;
+  bhavadhipati_bala: number;
+  bhava_dig_bala: number;
+  bhava_drishti_bala: number;
+  total_virupas: number;
+  total_rupas: number;
+  rank: number;
+}
+
+export interface PlanetAvasthaEntry {
+  planet: string;
+  baladi: string;
+  baladi_effect: string;
+  jagradadi: string;
+  deeptadi: string;
+}
+
+export interface MaitriRow {
+  planet: string;
+  relations: string[];
+}
+
+export interface LalKitabPlanet {
+  id: string;
+  name: string;
+  abbr: string;
+  natal_house: number;
+  varshphal_house: number;
+  pakka_ghar: number;
+  nature: string;
+  note: string;
+  upaya: string;
+}
+
+export interface LalKitabRina {
+  name: string;
+  present: boolean;
+  trigger: string;
+  effect: string;
+  remedy: string;
+}
+
+export interface LalKitabResult {
+  age: number;
+  chart: DivisionalChart;
+  planets: LalKitabPlanet[];
+  rinas: LalKitabRina[];
 }
 
 export interface AshtakavargaResult {
@@ -362,6 +455,12 @@ export interface ChartCalculationResponse {
   upagrahas: UpagrahaEntry[];
   active_dasha_chain: ActiveDashaChain;
   character: CharacterProfile;
+  bhava_chalit?: BhavaChalitResult;
+  vimsopaka?: VimsopakaEntry[];
+  bhava_bala?: BhavaBalaEntry[];
+  avasthas?: PlanetAvasthaEntry[];
+  panchadha_maitri?: MaitriRow[];
+  lal_kitab?: LalKitabResult;
 }
 
 export interface TransitPlanet {

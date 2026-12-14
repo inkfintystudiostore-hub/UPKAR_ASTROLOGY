@@ -4,7 +4,10 @@ use swisseph::{
 };
 
 use crate::constants::*;
-use crate::models::{BirthData, PanchangaInfo, PlanetPosition, SpecialLagna};
+use crate::models::{
+    BhavaChalitPlacement, BhavaChalitResult, BhavaCusp, BirthData, DivisionalChart,
+    DivisionalPlacement, PanchangaInfo, PlanetPosition, SpecialLagna,
+};
 
 pub fn ayanamsha_to_sidmode(name: &str) -> SiderealMode {
     match name {
@@ -14,6 +17,8 @@ pub fn ayanamsha_to_sidmode(name: &str) -> SiderealMode {
         "Yukteswar" | "Yukteshwar" => SiderealMode::Yukteshwar,
         "FaganBradley" => SiderealMode::FaganBradley,
         "PushyaPaksha" | "TruePushya" => SiderealMode::TruePushya,
+        "Aryabhata" | "Aryabhatta" => SiderealMode::Aryabhata,
+        "SuryaSiddhanta" => SiderealMode::Suryasiddhanta,
         _ => SiderealMode::Lahiri,
     }
 }
@@ -500,5 +505,119 @@ pub fn compute_panchanga(
         ayanamsha_value: ayanamsa,
         ayanamsha_dms: format_dms(ayanamsa),
         julian_day: jd_ut,
+    }
+}
+
+/// Compute Sripati (Porphyry) Nirayana Bhava Chalit:
+/// Bhava Madhyas = Porphyry cusps, Bhava Sandhis = angular midpoints between adjacent madhyas.
+pub fn compute_bhava_chalit(
+    eph: &Ephemeris,
+    jd_ut: f64,
+    lat: f64,
+    lon: f64,
+    lagna: &PlanetPosition,
+    planets: &[PlanetPosition],
+) -> BhavaChalitResult {
+    let houses = eph
+        .houses_ex2(jd_ut, CalcFlags::SIDEREAL, lat, lon, HouseSystem::Porphyry)
+        .or_else(|_| eph.houses_ex2(jd_ut, CalcFlags::SIDEREAL, lat, lon, HouseSystem::Equal));
+
+    let mut madhyas = [0.0f64; 12];
+    if let Ok(h) = houses {
+        for i in 0..12 {
+            madhyas[i] = normalize_deg(h.cusps[i + 1]);
+        }
+    } else {
+        for i in 0..12 {
+            madhyas[i] = normalize_deg(lagna.longitude + (i as f64) * 30.0);
+        }
+    }
+
+    // Sandhi after house i is the midpoint between madhyas[i] and madhyas[(i+1)%12]
+    let mut sandhi_after = [0.0f64; 12];
+    for i in 0..12 {
+        let a = madhyas[i];
+        let b = madhyas[(i + 1) % 12];
+        let span = normalize_deg(b - a);
+        sandhi_after[i] = normalize_deg(a + span / 2.0);
+    }
+
+    let find_chalit_house = |plon: f64| -> usize {
+        let plon = normalize_deg(plon);
+        for i in 0..12 {
+            let start = sandhi_after[(i + 11) % 12];
+            let end = sandhi_after[i];
+            if start <= end {
+                if plon >= start && plon < end {
+                    return i + 1;
+                }
+            } else if plon >= start || plon < end {
+                return i + 1;
+            }
+        }
+        1
+    };
+
+    let mut house_planets: [Vec<String>; 12] = Default::default();
+    let mut placements = Vec::with_capacity(planets.len());
+    let mut chart_placements = Vec::with_capacity(planets.len());
+
+    for p in planets {
+        let ch = find_chalit_house(p.longitude);
+        house_planets[ch - 1].push(p.abbr.clone());
+        placements.push(BhavaChalitPlacement {
+            id: p.id.clone(),
+            name: p.name.clone(),
+            abbr: p.abbr.clone(),
+            rashi_house: p.house,
+            chalit_house: ch,
+            shifted: ch != p.house,
+        });
+        chart_placements.push(DivisionalPlacement {
+            id: p.id.clone(),
+            abbr: p.abbr.clone(),
+            rashi: (lagna.rashi + ch - 1) % 12,
+            degree_in_rashi: p.degree_in_rashi,
+            retrograde: p.retrograde,
+            combust: p.combust,
+            dignity: p.dignity.clone(),
+            vargottama: p.vargottama,
+        });
+    }
+
+    let mut cusps = Vec::with_capacity(12);
+    for i in 0..12 {
+        let m = madhyas[i];
+        let s_start = sandhi_after[(i + 11) % 12];
+        let s_end = sandhi_after[i];
+        let r = (m / 30.0).floor() as usize % 12;
+        cusps.push(BhavaCusp {
+            house: i + 1,
+            madhya_lon: m,
+            madhya_rashi: r,
+            madhya_rashi_name: RASHI_NAMES[r].to_string(),
+            madhya_dms: format_dms(m % 30.0),
+            sandhi_start_lon: s_start,
+            sandhi_start_dms: format!("{} {}", RASHI_SHORT[(s_start / 30.0).floor() as usize % 12], format_dms(s_start % 30.0)),
+            sandhi_end_lon: s_end,
+            sandhi_end_dms: format!("{} {}", RASHI_SHORT[(s_end / 30.0).floor() as usize % 12], format_dms(s_end % 30.0)),
+            planets: house_planets[i].clone(),
+        });
+    }
+
+    let chart = DivisionalChart {
+        code: "Chalit".to_string(),
+        name: "Bhava Chalit".to_string(),
+        sanskrit_name: "Nirayana Bhava Chalit (Sripati)".to_string(),
+        signification: "Cusp-shifted Sripati house placements (Bhava Madhya / Sandhi)".to_string(),
+        lagna_rashi: lagna.rashi,
+        placements: chart_placements,
+    };
+
+    BhavaChalitResult {
+        system: "Sripati (Porphyry)".to_string(),
+        cusps,
+        placements,
+        chart,
     }
 }

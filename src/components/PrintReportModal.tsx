@@ -1,8 +1,9 @@
-import React from "react";
+import React, { useState } from "react";
 import type { ChartCalculationResponse, ChartStyle } from "../types/jyotish";
 import { NorthIndianChart } from "./charts/NorthIndianChart";
 import { SouthIndianChart } from "./charts/SouthIndianChart";
 import { EastIndianChart } from "./charts/EastIndianChart";
+import { SudarshanaChakra } from "./charts/SudarshanaChakra";
 import { buildLifeReports, computeRemedies, scanDoshas } from "../utils/lifeInsights";
 
 interface Props {
@@ -11,7 +12,72 @@ interface Props {
   onClose: () => void;
 }
 
+type SectionKey =
+  | "charts"
+  | "chalit"
+  | "sudarshana"
+  | "planets"
+  | "dashas"
+  | "strengths"
+  | "ashtakavarga"
+  | "character"
+  | "blueprints"
+  | "remedies";
+
+const SIGN_SHORT = ["Ari", "Tau", "Gem", "Can", "Leo", "Vir", "Lib", "Sco", "Sag", "Cap", "Aqu", "Pis"];
+
+const PRESETS: Record<"quick" | "complete" | "pro", Record<SectionKey, boolean>> = {
+  quick: {
+    charts: true,
+    chalit: false,
+    sudarshana: false,
+    planets: true,
+    dashas: true,
+    strengths: false,
+    ashtakavarga: false,
+    character: true,
+    blueprints: false,
+    remedies: true,
+  },
+  complete: {
+    charts: true,
+    chalit: true,
+    sudarshana: true,
+    planets: true,
+    dashas: true,
+    strengths: true,
+    ashtakavarga: false,
+    character: true,
+    blueprints: true,
+    remedies: true,
+  },
+  pro: {
+    charts: true,
+    chalit: true,
+    sudarshana: true,
+    planets: true,
+    dashas: true,
+    strengths: true,
+    ashtakavarga: true,
+    character: true,
+    blueprints: true,
+    remedies: true,
+  },
+};
+
 export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose }) => {
+  const [preset, setPreset] = useState<"quick" | "complete" | "pro">("complete");
+  const [sections, setSections] = useState<Record<SectionKey, boolean>>(PRESETS.complete);
+
+  const applyPreset = (p: "quick" | "complete" | "pro") => {
+    setPreset(p);
+    setSections(PRESETS[p]);
+  };
+
+  const toggleSection = (k: SectionKey) => {
+    setSections((prev) => ({ ...prev, [k]: !prev[k] }));
+  };
+
   const b = data.birth_data;
   const p = data.panchanga;
   const d1 = data.vargas[0];
@@ -31,8 +97,26 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
     <div className="modal-backdrop print-root" onClick={onClose}>
       <div className="modal-box print-sheet" style={{ width: 900 }} onClick={(e) => e.stopPropagation()}>
         <div className="card-header no-print">
-          <span>Janma Kundli Report Preview — {b.name}</span>
-          <div style={{ display: "flex", gap: 8 }}>
+          <span>Janma Kundli Booklet Builder — {b.name}</span>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button
+              className={`btn btn-sm ${preset === "quick" ? "btn-active" : ""}`}
+              onClick={() => applyPreset("quick")}
+            >
+              Quick Summary
+            </button>
+            <button
+              className={`btn btn-sm ${preset === "complete" ? "btn-active" : ""}`}
+              onClick={() => applyPreset("complete")}
+            >
+              Complete Kundli
+            </button>
+            <button
+              className={`btn btn-sm ${preset === "pro" ? "btn-active" : ""}`}
+              onClick={() => applyPreset("pro")}
+            >
+              Pro Astrologer
+            </button>
             <button className="btn btn-sm btn-primary" onClick={() => window.print()}>
               Print / Save as PDF
             </button>
@@ -40,6 +124,39 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
               Close
             </button>
           </div>
+        </div>
+
+        <div
+          className="no-print"
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 10,
+            padding: "8px 16px",
+            background: "var(--bg-surface-2)",
+            borderBottom: "1px solid var(--border)",
+            fontSize: 11.5,
+          }}
+        >
+          {(
+            [
+              ["charts", "D-1 & D-9"],
+              ["chalit", "Bhava Chalit"],
+              ["sudarshana", "Sudarshana Chakra"],
+              ["planets", "Graha Sthiti"],
+              ["dashas", "Mahadasha"],
+              ["strengths", "Shadbala / Bhava / Vimsopaka"],
+              ["ashtakavarga", "Ashtakavarga"],
+              ["character", "Character"],
+              ["blueprints", "Life Blueprints"],
+              ["remedies", "Doshas & Remedies"],
+            ] as [SectionKey, string][]
+          ).map(([key, label]) => (
+            <label key={key} style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
+              <input type="checkbox" checked={sections[key]} onChange={() => toggleSection(key)} />
+              {label}
+            </label>
+          ))}
         </div>
 
         <div className="modal-body" style={{ background: "#fff", color: "#1a1410", padding: 24 }}>
@@ -65,169 +182,278 @@ export const PrintReportModal: React.FC<Props> = ({ data, chartStyle, onClose })
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 18 }}>
-            <div style={{ textAlign: "center" }}>
-              <div style={{ fontWeight: 700, marginBottom: 6 }}>Rashi Chart (D-1)</div>
-              {renderChart(d1)}
+          {sections.charts && (
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 18 }}>
+              <div style={{ textAlign: "center" }}>
+                <div style={{ fontWeight: 700, marginBottom: 6 }}>Rashi Chart (D-1)</div>
+                {renderChart(d1)}
+              </div>
+              <div style={{ textAlign: "center" }}>
+                <div style={{ fontWeight: 700, marginBottom: 6 }}>Navamsha Chart (D-9)</div>
+                {renderChart(d9)}
+              </div>
             </div>
-            <div style={{ textAlign: "center" }}>
-              <div style={{ fontWeight: 700, marginBottom: 6 }}>Navamsha Chart (D-9)</div>
-              {renderChart(d9)}
+          )}
+
+          {(sections.chalit || sections.sudarshana) && (
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: sections.chalit && sections.sudarshana ? "1fr 1fr" : "1fr",
+                gap: 16,
+                marginBottom: 18,
+                alignItems: "center",
+              }}
+            >
+              {sections.chalit && data.bhava_chalit && (
+                <div style={{ textAlign: "center" }}>
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>Nirayana Bhava Chalit (Sripati)</div>
+                  {renderChart(data.bhava_chalit.chart)}
+                  <div style={{ fontSize: 10.5, color: "#555", marginTop: 4 }}>
+                    Shifted:{" "}
+                    {data.bhava_chalit.placements
+                      .filter((pl) => pl.shifted)
+                      .map((pl) => `${pl.abbr} (H${pl.rashi_house}→H${pl.chalit_house})`)
+                      .join(", ") || "None"}
+                  </div>
+                </div>
+              )}
+              {sections.sudarshana && (
+                <div style={{ textAlign: "center" }}>
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>Sudarshana Chakra (Lagna · Moon · Sun)</div>
+                  <SudarshanaChakra data={data} size={250} />
+                </div>
+              )}
             </div>
-          </div>
+          )}
 
-          <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Graha Sthiti (Planetary Longitudes)</h4>
-          <table className="data-table" style={{ marginBottom: 16, border: "1px solid #ddd" }}>
-            <thead>
-              <tr>
-                <th>Body</th>
-                <th>Rashi</th>
-                <th>Longitude</th>
-                <th>Nakshatra</th>
-                <th>House</th>
-                <th>Dignity</th>
-                <th>Karaka</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[data.lagna, ...data.planets].map((pl) => (
-                <tr key={pl.id}>
-                  <td style={{ fontWeight: 700 }}>{pl.name}</td>
-                  <td>{pl.rashi_name}</td>
-                  <td className="mono">{pl.dms}</td>
-                  <td>{pl.nakshatra_name} P{pl.pada}</td>
-                  <td>{pl.house}</td>
-                  <td>{pl.dignity}</td>
-                  <td>{pl.karaka}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
-            <div>
-              <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Vimshottari Mahadasha</h4>
-              <table className="data-table" style={{ border: "1px solid #ddd" }}>
+          {sections.planets && (
+            <>
+              <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Graha Sthiti (Planetary Longitudes)</h4>
+              <table className="data-table" style={{ marginBottom: 16, border: "1px solid #ddd" }}>
                 <thead>
                   <tr>
-                    <th>Lord</th>
-                    <th>Start</th>
-                    <th>End</th>
-                    <th>Yrs</th>
+                    <th>Body</th>
+                    <th>Rashi</th>
+                    <th>Longitude</th>
+                    <th>Nakshatra</th>
+                    <th>House</th>
+                    <th>Dignity</th>
+                    <th>Karaka</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {vim.mahadashas.map((m, i) => (
-                    <tr key={i} style={{ background: m.is_current ? "#fff3e0" : undefined }}>
-                      <td style={{ fontWeight: 700 }}>{m.lord}</td>
-                      <td className="mono">{m.start_date}</td>
-                      <td className="mono">{m.end_date}</td>
-                      <td className="mono">{m.duration_years}</td>
+                  {[data.lagna, ...data.planets].map((pl) => (
+                    <tr key={pl.id}>
+                      <td style={{ fontWeight: 700 }}>{pl.name}</td>
+                      <td>{pl.rashi_name}</td>
+                      <td className="mono">{pl.dms}</td>
+                      <td>{pl.nakshatra_name} P{pl.pada}</td>
+                      <td>{pl.house}</td>
+                      <td>{pl.dignity}</td>
+                      <td>{pl.karaka}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
+            </>
+          )}
 
-            <div>
-              <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Shadbala &amp; Key Yogas</h4>
-              <table className="data-table" style={{ border: "1px solid #ddd", marginBottom: 10 }}>
+          {(sections.dashas || sections.strengths) && (
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: sections.dashas && sections.strengths ? "1fr 1fr" : "1fr",
+                gap: 16,
+                marginBottom: 16,
+              }}
+            >
+              {sections.dashas && (
+                <div>
+                  <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Vimshottari Mahadasha</h4>
+                  <table className="data-table" style={{ border: "1px solid #ddd" }}>
+                    <thead>
+                      <tr>
+                        <th>Lord</th>
+                        <th>Start</th>
+                        <th>End</th>
+                        <th>Yrs</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {vim.mahadashas.map((m, i) => (
+                        <tr key={i} style={{ background: m.is_current ? "#fff3e0" : undefined }}>
+                          <td style={{ fontWeight: 700 }}>{m.lord}</td>
+                          <td className="mono">{m.start_date}</td>
+                          <td className="mono">{m.end_date}</td>
+                          <td className="mono">{m.duration_years}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {sections.strengths && (
+                <div>
+                  <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Shadbala, Vimsopaka &amp; Key Yogas</h4>
+                  <table className="data-table" style={{ border: "1px solid #ddd", marginBottom: 10 }}>
+                    <thead>
+                      <tr>
+                        <th>Planet</th>
+                        <th>Rupas</th>
+                        <th>Ratio</th>
+                        <th>Vimsopaka (16)</th>
+                        <th>Strength</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.shadbala.map((s) => {
+                        const vimEntry = data.vimsopaka?.find((v) => v.planet === s.planet);
+                        return (
+                          <tr key={s.planet}>
+                            <td style={{ fontWeight: 700 }}>{s.planet}</td>
+                            <td className="mono">{s.total_rupas.toFixed(2)}</td>
+                            <td className="mono">{s.ratio.toFixed(2)}x</td>
+                            <td className="mono">{vimEntry ? vimEntry.shodashavarga.toFixed(1) : "—"}</td>
+                            <td>{s.strength_label}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  <div style={{ fontSize: 11.5 }}>
+                    <strong>Detected Yogas:</strong>{" "}
+                    {data.yogas.map((y) => y.name).join(" · ") || "None"}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {sections.ashtakavarga && (
+            <div style={{ marginBottom: 16 }}>
+              <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>
+                Ashtakavarga Summary (BAV &amp; SAV = {data.ashtakavarga.sav_total})
+              </h4>
+              <table className="data-table" style={{ border: "1px solid #ddd" }}>
                 <thead>
                   <tr>
                     <th>Planet</th>
-                    <th>Rupas</th>
-                    <th>Ratio</th>
-                    <th>Strength</th>
+                    {SIGN_SHORT.map((s) => (
+                      <th key={s} style={{ textAlign: "center" }}>
+                        {s}
+                      </th>
+                    ))}
+                    <th style={{ textAlign: "center" }}>Tot</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {data.shadbala.map((s) => (
-                    <tr key={s.planet}>
-                      <td style={{ fontWeight: 700 }}>{s.planet}</td>
-                      <td className="mono">{s.total_rupas.toFixed(2)}</td>
-                      <td className="mono">{s.ratio.toFixed(2)}x</td>
-                      <td>{s.strength_label}</td>
+                  {data.ashtakavarga.bav.map((row) => (
+                    <tr key={row.planet}>
+                      <td style={{ fontWeight: 700 }}>{row.planet}</td>
+                      {row.bindus.map((v, i) => (
+                        <td key={i} className="mono" style={{ textAlign: "center" }}>
+                          {v}
+                        </td>
+                      ))}
+                      <td className="mono" style={{ textAlign: "center", fontWeight: 700 }}>
+                        {row.total}
+                      </td>
                     </tr>
                   ))}
+                  <tr style={{ fontWeight: 700, background: "#f7f3eb" }}>
+                    <td>SAV</td>
+                    {data.ashtakavarga.sav.map((v, i) => (
+                      <td key={i} className="mono" style={{ textAlign: "center" }}>
+                        {v}
+                      </td>
+                    ))}
+                    <td className="mono" style={{ textAlign: "center" }}>
+                      {data.ashtakavarga.sav_total}
+                    </td>
+                  </tr>
                 </tbody>
               </table>
-              <div style={{ fontSize: 11.5 }}>
-                <strong>Detected Yogas:</strong>{" "}
-                {data.yogas.map((y) => y.name).join(" · ") || "None"}
+            </div>
+          )}
+
+          {sections.character && (
+            <div style={{ borderTop: "1px solid #ddd", paddingTop: 12, marginBottom: 14 }}>
+              <h4 style={{ marginBottom: 4, color: "#3f401c" }}>
+                Character Profile — {data.character.headline_archetype}
+              </h4>
+              <p style={{ fontSize: 12, marginBottom: 6 }}>{data.character.core_essence}</p>
+              <div style={{ fontSize: 11.5, color: "#444" }}>
+                <strong>Gana:</strong> {data.character.gana} · <strong>Nadi:</strong> {data.character.nadi} ·{" "}
+                <strong>Yoni:</strong> {data.character.yoni} · <strong>Ishta Devata:</strong> {remedies.ishta_devata} ·{" "}
+                <strong>Active 5-Level Dasha:</strong> {data.active_dasha_chain.mahadasha} /{" "}
+                {data.active_dasha_chain.antardasha} / {data.active_dasha_chain.pratyantardasha} /{" "}
+                {data.active_dasha_chain.sookshma} / {data.active_dasha_chain.prana}
               </div>
             </div>
-          </div>
+          )}
 
-          <div style={{ borderTop: "1px solid #ddd", paddingTop: 12, marginBottom: 14 }}>
-            <h4 style={{ marginBottom: 4, color: "#3f401c" }}>
-              Character Profile — {data.character.headline_archetype}
-            </h4>
-            <p style={{ fontSize: 12, marginBottom: 6 }}>{data.character.core_essence}</p>
-            <div style={{ fontSize: 11.5, color: "#444" }}>
-              <strong>Gana:</strong> {data.character.gana} · <strong>Nadi:</strong> {data.character.nadi} ·{" "}
-              <strong>Yoni:</strong> {data.character.yoni} · <strong>Ishta Devata:</strong> {remedies.ishta_devata} ·{" "}
-              <strong>Active 5-Level Dasha:</strong> {data.active_dasha_chain.mahadasha} /{" "}
-              {data.active_dasha_chain.antardasha} / {data.active_dasha_chain.pratyantardasha} /{" "}
-              {data.active_dasha_chain.sookshma} / {data.active_dasha_chain.prana}
-            </div>
-          </div>
-
-          <div style={{ borderTop: "1px solid #ddd", paddingTop: 12, marginBottom: 14 }}>
-            <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Life Blueprints (Career · Marriage · Wealth)</h4>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
-              {blueprints.map((bp) => (
-                <div key={bp.id} style={{ border: "1px solid #e2ddd2", borderRadius: 6, padding: 8, fontSize: 11 }}>
-                  <div style={{ fontWeight: 700, marginBottom: 3 }}>
-                    {bp.title} ({bp.score}/100)
-                  </div>
-                  <div style={{ color: "#444", marginBottom: 4 }}>{bp.headline}</div>
-                  <div style={{ color: "#666" }}>
-                    <strong>Window:</strong> {bp.timing}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, borderTop: "1px solid #ddd", paddingTop: 12 }}>
-            <div>
-              <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Dosha &amp; Parihara Scanner</h4>
-              <table className="data-table" style={{ border: "1px solid #ddd" }}>
-                <thead>
-                  <tr>
-                    <th>Dosha</th>
-                    <th>Status</th>
-                    <th>Summary</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {doshas.map((d) => (
-                    <tr key={d.name}>
-                      <td style={{ fontWeight: 700 }}>{d.name}</td>
-                      <td style={{ fontWeight: 700 }}>{d.status}</td>
-                      <td style={{ fontSize: 10.5 }}>{d.summary}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div>
-              <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Gemstones (Ratna) &amp; Upayas</h4>
-              <div style={{ fontSize: 11, display: "flex", flexDirection: "column", gap: 6 }}>
-                {remedies.gemstones.map((g) => (
-                  <div key={g.role} style={{ border: "1px solid #e2ddd2", borderRadius: 5, padding: 6 }}>
-                    <strong>{g.role}:</strong> {g.gem} ({g.sanskrit}) — {g.metal}, {g.finger}, {g.day}
+          {sections.blueprints && (
+            <div style={{ borderTop: "1px solid #ddd", paddingTop: 12, marginBottom: 14 }}>
+              <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Life Blueprints (Career · Marriage · Wealth)</h4>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
+                {blueprints.map((bp) => (
+                  <div key={bp.id} style={{ border: "1px solid #e2ddd2", borderRadius: 6, padding: 8, fontSize: 11 }}>
+                    <div style={{ fontWeight: 700, marginBottom: 3 }}>
+                      {bp.title} ({bp.score}/100)
+                    </div>
+                    <div style={{ color: "#444", marginBottom: 4 }}>{bp.headline}</div>
+                    <div style={{ color: "#666" }}>
+                      <strong>Window:</strong> {bp.timing}
+                    </div>
                   </div>
                 ))}
-                {remedies.avoid_gems.length > 0 && (
-                  <div style={{ color: "#9b1c1c" }}>
-                    <strong>Avoid:</strong> {remedies.avoid_gems.join(" · ")}
-                  </div>
-                )}
               </div>
             </div>
-          </div>
+          )}
+
+          {sections.remedies && (
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, borderTop: "1px solid #ddd", paddingTop: 12 }}>
+              <div>
+                <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Dosha &amp; Parihara Scanner</h4>
+                <table className="data-table" style={{ border: "1px solid #ddd" }}>
+                  <thead>
+                    <tr>
+                      <th>Dosha</th>
+                      <th>Status</th>
+                      <th>Summary</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {doshas.map((d) => (
+                      <tr key={d.name}>
+                        <td style={{ fontWeight: 700 }}>{d.name}</td>
+                        <td style={{ fontWeight: 700 }}>{d.status}</td>
+                        <td style={{ fontSize: 10.5 }}>{d.summary}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div>
+                <h4 style={{ marginBottom: 6, color: "#8c3b10" }}>Gemstones (Ratna) &amp; Upayas</h4>
+                <div style={{ fontSize: 11, display: "flex", flexDirection: "column", gap: 6 }}>
+                  {remedies.gemstones.map((g) => (
+                    <div key={g.role} style={{ border: "1px solid #e2ddd2", borderRadius: 5, padding: 6 }}>
+                      <strong>{g.role}:</strong> {g.gem} ({g.sanskrit}) — {g.metal}, {g.finger}, {g.day}
+                    </div>
+                  ))}
+                  {remedies.avoid_gems.length > 0 && (
+                    <div style={{ color: "#9b1c1c" }}>
+                      <strong>Avoid:</strong> {remedies.avoid_gems.join(" · ")}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
 
           <div style={{ marginTop: 14, paddingTop: 10, borderTop: "2px solid #3f401c", textAlign: "center", fontSize: 11, color: "#555" }}>
             For personal 1-on-1 consultation &amp; gemstone verification: <strong>Tarun Sengupta (Jyotish Ratna)</strong> · WhatsApp / Call <strong>+91 70019 14791</strong> · https://upkar-jyotish-suite.vercel.app

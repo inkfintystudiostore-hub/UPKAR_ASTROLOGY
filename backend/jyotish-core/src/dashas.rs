@@ -22,6 +22,18 @@ pub const VIM_LORDS: [(&str, f64); 9] = [
     ("Mercury", 17.0),
 ];
 
+pub const TRIBHAGI_LORDS: [(&str, f64); 9] = [
+    ("Ketu", 7.0 / 3.0),
+    ("Venus", 20.0 / 3.0),
+    ("Sun", 6.0 / 3.0),
+    ("Moon", 10.0 / 3.0),
+    ("Mars", 7.0 / 3.0),
+    ("Rahu", 18.0 / 3.0),
+    ("Jupiter", 16.0 / 3.0),
+    ("Saturn", 19.0 / 3.0),
+    ("Mercury", 17.0 / 3.0),
+];
+
 pub const YOGINI_LORDS: [(&str, f64); 8] = [
     ("Mangala (Moon)", 1.0),
     ("Pingala (Sun)", 2.0),
@@ -84,6 +96,8 @@ fn system_lords_and_total(system_name: &str) -> (&'static [(&'static str, f64)],
         (&YOGINI_LORDS, 36.0)
     } else if system_name.contains("Ashtottari") {
         (&ASHT_LORDS, 108.0)
+    } else if system_name.contains("Tribhagi") {
+        (&TRIBHAGI_LORDS, 40.0)
     } else {
         (&VIM_LORDS, 120.0)
     }
@@ -667,7 +681,146 @@ pub fn compute_all_dashas(
         mahadashas: build_rashi_dasha(birth_jd, now_jd, birth.tz_offset, &nar_seq, nar_direct),
     };
 
-    vec![vimshottari, yogini, ashtottari, chara, narayana]
+    // 6. Tribhagi Dasha (40-year 1/3rd scaled Vimshottari repeated for 100+ years)
+    let tribhagi = DashaSystemResult {
+        system_name: "Tribhagi Dasha".to_string(),
+        description: "40-year 1/3rd scaled Vimshottari cycle repeated for 100+ years (5-level)".to_string(),
+        total_years: 40.0,
+        mahadashas: build_nakshatra_dasha_jd(
+            birth_jd,
+            now_jd,
+            birth.tz_offset,
+            &TRIBHAGI_LORDS,
+            nak_idx % 9,
+            balance,
+            40.0,
+            100.0,
+        ),
+    };
+
+    // 7. Kaalchakra Dasha (Parashara's Savya/Apasavya Nakshatra-Pada Rashi Dasha)
+    let kaalchakra = build_kaalchakra_dasha(birth_jd, now_jd, birth.tz_offset, moon_lon);
+
+    vec![vimshottari, yogini, ashtottari, tribhagi, kaalchakra, chara, narayana]
+}
+
+/// Classical BPHS Kaalchakra Dasha (Savya & Apasavya 9-sign Navamsha sequences with Deha & Jeeva)
+fn build_kaalchakra_dasha(
+    birth_jd: f64,
+    now_jd: f64,
+    tz_offset: f64,
+    moon_lon: f64,
+) -> DashaSystemResult {
+    const KC_YEARS: [f64; 12] = [7.0, 16.0, 9.0, 21.0, 5.0, 9.0, 16.0, 7.0, 10.0, 4.0, 4.0, 10.0];
+    const SAVYA: [[usize; 9]; 4] = [
+        [0, 1, 2, 3, 4, 5, 6, 7, 8],   // Pada 1 (100y)
+        [9, 10, 11, 7, 6, 5, 3, 4, 2], // Pada 2 (85y)
+        [1, 0, 11, 10, 9, 8, 0, 1, 2], // Pada 3 (83y)
+        [3, 4, 5, 6, 7, 8, 9, 10, 11], // Pada 4 (86y)
+    ];
+    const APASAVYA: [[usize; 9]; 4] = [
+        [8, 9, 10, 11, 0, 1, 2, 4, 3], // Pada 1 (86y)
+        [5, 6, 7, 8, 9, 10, 11, 0, 1], // Pada 2 (83y)
+        [2, 4, 3, 5, 6, 7, 11, 10, 9], // Pada 3 (85y)
+        [8, 7, 6, 5, 4, 3, 2, 1, 0],   // Pada 4 (100y)
+    ];
+
+    let nak_span = 360.0 / 27.0;
+    let pada_span = 360.0 / 108.0;
+    let nak_idx = (moon_lon / nak_span).floor() as usize % 27;
+    let pada_idx = (((moon_lon % nak_span) / pada_span).floor() as usize).min(3);
+    let is_savya = (nak_idx / 3) % 2 == 0;
+    let seq = if is_savya { SAVYA[pada_idx] } else { APASAVYA[pada_idx] };
+
+    let paramayus: f64 = seq.iter().map(|&r| KC_YEARS[r]).sum();
+    let pada_elapsed_frac = (moon_lon % pada_span) / pada_span;
+    let elapsed_yrs = paramayus * pada_elapsed_frac;
+
+    // Locate starting sign & remaining balance in the 9-sign sequence
+    let mut acc = 0.0;
+    let mut start_pos = 0usize;
+    let mut first_rem_yrs = KC_YEARS[seq[0]];
+    for (idx, &r) in seq.iter().enumerate() {
+        let y = KC_YEARS[r];
+        if elapsed_yrs < acc + y || idx == 8 {
+            start_pos = idx;
+            first_rem_yrs = (acc + y - elapsed_yrs).max(0.05);
+            break;
+        }
+        acc += y;
+    }
+
+    let deha = RASHI_NAMES[seq[0]].split(' ').next().unwrap_or("");
+    let jeeva = RASHI_NAMES[seq[8]].split(' ').next().unwrap_or("");
+    let group_label = if is_savya { "Savya" } else { "Apasavya" };
+
+    let target_end_jd = birth_jd + 100.0 * DAYS_PER_YEAR;
+    let mut cursor = birth_jd;
+    let mut mahas = Vec::new();
+    let mut step = 0usize;
+
+    while cursor < target_end_jd && step < 27 {
+        let pos = (start_pos + step) % 9;
+        let r = seq[pos];
+        let full_yrs = KC_YEARS[r];
+        let md_yrs = if step == 0 { first_rem_yrs } else { full_yrs };
+        let md_start = cursor;
+        let md_end = md_start + md_yrs * DAYS_PER_YEAR;
+        let md_current = now_jd >= md_start && now_jd < md_end;
+
+        // Antardashas proportional to the 9 signs of the cycle
+        let mut ad_cursor = md_start;
+        let mut subs = Vec::with_capacity(9);
+        for a_step in 0..9 {
+            let ar = seq[(pos + a_step) % 9];
+            let ad_yrs = md_yrs * (KC_YEARS[ar] / paramayus);
+            let ad_start = ad_cursor;
+            let ad_end = ad_start + ad_yrs * DAYS_PER_YEAR;
+            let ad_current = now_jd >= ad_start && now_jd < ad_end;
+            subs.push(DashaPeriod {
+                lord: RASHI_NAMES[ar].to_string(),
+                start_date: fmt_jd_date(ad_start, tz_offset),
+                end_date: fmt_jd_date(ad_end, tz_offset),
+                start_datetime: fmt_jd_hm(ad_start, tz_offset),
+                end_datetime: fmt_jd_hm(ad_end, tz_offset),
+                start_jd: ad_start,
+                end_jd: ad_end,
+                duration_years: (ad_yrs * 100.0).round() / 100.0,
+                is_current: ad_current,
+                sub_periods: Vec::new(),
+            });
+            ad_cursor = ad_end;
+        }
+
+        mahas.push(DashaPeriod {
+            lord: RASHI_NAMES[r].to_string(),
+            start_date: fmt_jd_date(md_start, tz_offset),
+            end_date: fmt_jd_date(md_end, tz_offset),
+            start_datetime: fmt_jd_hm(md_start, tz_offset),
+            end_datetime: fmt_jd_hm(md_end, tz_offset),
+            start_jd: md_start,
+            end_jd: md_end,
+            duration_years: (md_yrs * 100.0).round() / 100.0,
+            is_current: md_current,
+            sub_periods: subs,
+        });
+        cursor = md_end;
+        step += 1;
+    }
+
+    DashaSystemResult {
+        system_name: "Kaalchakra Dasha".to_string(),
+        description: format!(
+            "{} Pada {} (Paramayus {}y · Deha: {} · Jeeva: {})",
+            group_label,
+            pada_idx + 1,
+            paramayus as i32,
+            deha,
+            jeeva
+        ),
+        total_years: paramayus,
+        mahadashas: mahas,
+    }
 }
 
 /// 1-year Mudda Dasha for Tajaka Varshaphala

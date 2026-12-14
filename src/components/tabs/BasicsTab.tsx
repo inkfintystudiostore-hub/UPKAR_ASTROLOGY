@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import type { ChartCalculationResponse, ChartStyle, ReaderMode } from "../../types/jyotish";
 import { ChartView } from "../charts/ChartView";
 import { HousePlanetInspector } from "../charts/HousePlanetInspector";
+import { SudarshanaChakra } from "../charts/SudarshanaChakra";
 
 interface Props {
   data: ChartCalculationResponse;
@@ -69,24 +70,53 @@ export const BasicsTab: React.FC<Props> = ({ data, chartStyle, readerMode }) => 
           }
         />
 
-        <ChartView
-          chart={d2Chart}
-          style={chartStyle}
-          title={d2Chart.sanskrit_name}
-          headerRight={
-            <select
-              value={secondVarga}
-              onChange={(e) => setSecondVarga(e.target.value)}
-              style={{ padding: "2px 6px", fontSize: 11 }}
-            >
-              {data.vargas.map((v) => (
-                <option key={v.code} value={v.code}>
-                  {v.code} — {v.name}
-                </option>
-              ))}
-            </select>
-          }
-        />
+        {secondVarga === "SUDARSHANA" ? (
+          <SudarshanaChakra
+            data={data}
+            size={310}
+            title="Sudarshana Chakra (3-Ring)"
+            headerRight={
+              <select
+                value={secondVarga}
+                onChange={(e) => setSecondVarga(e.target.value)}
+                style={{ padding: "2px 6px", fontSize: 11 }}
+              >
+                <option value="CHALIT">Bhava Chalit (Sripati)</option>
+                <option value="SUDARSHANA">Sudarshana Chakra (3-Ring)</option>
+                {data.vargas.map((v) => (
+                  <option key={v.code} value={v.code}>
+                    {v.code} — {v.name}
+                  </option>
+                ))}
+              </select>
+            }
+          />
+        ) : (
+          <ChartView
+            chart={secondVarga === "CHALIT" && data.bhava_chalit ? data.bhava_chalit.chart : d2Chart}
+            style={chartStyle}
+            title={
+              secondVarga === "CHALIT" && data.bhava_chalit
+                ? data.bhava_chalit.chart.sanskrit_name
+                : d2Chart.sanskrit_name
+            }
+            headerRight={
+              <select
+                value={secondVarga}
+                onChange={(e) => setSecondVarga(e.target.value)}
+                style={{ padding: "2px 6px", fontSize: 11 }}
+              >
+                <option value="CHALIT">Bhava Chalit (Sripati)</option>
+                <option value="SUDARSHANA">Sudarshana Chakra (3-Ring)</option>
+                {data.vargas.map((v) => (
+                  <option key={v.code} value={v.code}>
+                    {v.code} — {v.name}
+                  </option>
+                ))}
+              </select>
+            }
+          />
+        )}
 
         <div className="card">
           <div className="card-header">
@@ -163,6 +193,50 @@ export const BasicsTab: React.FC<Props> = ({ data, chartStyle, readerMode }) => 
           </div>
         </div>
       </div>
+
+      {/* Optional Sripati Bhava Chalit Cusp & Shift Table when Chalit is selected */}
+      {secondVarga === "CHALIT" && data.bhava_chalit && (
+        <div className="card" style={{ marginBottom: 14 }}>
+          <div className="card-header">
+            <span>Nirayana Bhava Chalit — {data.bhava_chalit.system} Cusps &amp; House Shifts</span>
+            <span style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 400 }}>
+              Shifted from D-1:{" "}
+              {data.bhava_chalit.placements
+                .filter((p) => p.shifted)
+                .map((p) => `${p.abbr} (H${p.rashi_house}→H${p.chalit_house})`)
+                .join(", ") || "None (all planets match D-1 houses)"}
+            </span>
+          </div>
+          <div style={{ overflowX: "auto" }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Bhava</th>
+                  <th>Sandhi Start</th>
+                  <th>Bhava Madhya (Cusp)</th>
+                  <th>Sandhi End</th>
+                  <th>Planets in Bhava</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.bhava_chalit.cusps.map((c) => (
+                  <tr key={c.house}>
+                    <td style={{ fontWeight: 700 }}>House {c.house}</td>
+                    <td className="mono">{c.sandhi_start_dms}</td>
+                    <td className="mono" style={{ fontWeight: 600 }}>
+                      {c.madhya_rashi_name.split(" ")[0]} {c.madhya_dms}
+                    </td>
+                    <td className="mono">{c.sandhi_end_dms}</td>
+                    <td style={{ fontWeight: 700, color: "var(--accent)" }}>
+                      {c.planets.join(", ") || "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Bottom Row: Planetary Longitudes Table + Special Lagnas */}
       <div className="split-sidebar-right">

@@ -28,7 +28,10 @@ export const DashasTab: React.FC<Props> = ({ data }) => {
   const [loadingSub, setLoadingSub] = useState(false);
 
   const system = data.dashas[sysIdx] || data.dashas[0];
-  const isNakshatra5Level = !system.system_name.includes("Chara") && !system.system_name.includes("Narayana");
+  const isNakshatra5Level =
+    !system.system_name.includes("Chara") &&
+    !system.system_name.includes("Narayana") &&
+    !system.system_name.includes("Kaalchakra");
   const birthJd = system.mahadashas[0]?.start_jd || 0;
   const ageAt = (jd?: number) => {
     if (!jd || !birthJd) return "0.0";

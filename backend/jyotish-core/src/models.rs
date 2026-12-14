@@ -77,7 +77,7 @@ pub struct DivisionalPlacement {
     pub vargottama: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct DivisionalChart {
     pub code: String,
     pub name: String,
@@ -231,6 +231,109 @@ pub struct AshtakavargaTable {
     pub total: u16,
     pub trikona_reduced: [u8; 12],
     pub ekadhipatya_reduced: [u8; 12],
+    /// Prastarashtakavarga (PAV): 8 contributors (Sun, Moon, Mars, Merc, Jup, Ven, Sat, Lagna) x 12 rashis
+    #[serde(default)]
+    pub prastara: [[u8; 12]; 8],
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct BhavaCusp {
+    pub house: usize,
+    pub madhya_lon: f64,
+    pub madhya_rashi: usize,
+    pub madhya_rashi_name: String,
+    pub madhya_dms: String,
+    pub sandhi_start_lon: f64,
+    pub sandhi_start_dms: String,
+    pub sandhi_end_lon: f64,
+    pub sandhi_end_dms: String,
+    pub planets: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct BhavaChalitPlacement {
+    pub id: String,
+    pub name: String,
+    pub abbr: String,
+    pub rashi_house: usize,
+    pub chalit_house: usize,
+    pub shifted: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct BhavaChalitResult {
+    pub system: String,
+    pub cusps: Vec<BhavaCusp>,
+    pub placements: Vec<BhavaChalitPlacement>,
+    pub chart: DivisionalChart,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct VimsopakaEntry {
+    pub planet: String,
+    pub shadvarga: f64,
+    pub saptavarga: f64,
+    pub dashavarga: f64,
+    pub shodashavarga: f64,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct BhavaBalaEntry {
+    pub house: usize,
+    pub rashi_name: String,
+    pub lord: String,
+    pub bhavadhipati_bala: f64,
+    pub bhava_dig_bala: f64,
+    pub bhava_drishti_bala: f64,
+    pub total_virupas: f64,
+    pub total_rupas: f64,
+    pub rank: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct PlanetAvasthaEntry {
+    pub planet: String,
+    pub baladi: String,
+    pub baladi_effect: String,
+    pub jagradadi: String,
+    pub deeptadi: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct MaitriRow {
+    pub planet: String,
+    pub relations: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct LalKitabPlanet {
+    pub id: String,
+    pub name: String,
+    pub abbr: String,
+    pub natal_house: usize,
+    pub varshphal_house: usize,
+    pub pakka_ghar: usize,
+    pub nature: String,
+    pub note: String,
+    pub upaya: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct LalKitabRina {
+    pub name: String,
+    pub present: bool,
+    pub trigger: String,
+    pub effect: String,
+    pub remedy: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct LalKitabResult {
+    pub age: usize,
+    pub chart: DivisionalChart,
+    pub planets: Vec<LalKitabPlanet>,
+    pub rinas: Vec<LalKitabRina>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -418,6 +521,18 @@ pub struct ChartCalculationResponse {
     pub upagrahas: Vec<UpagrahaEntry>,
     pub active_dasha_chain: ActiveDashaChain,
     pub character: CharacterProfile,
+    #[serde(default)]
+    pub bhava_chalit: BhavaChalitResult,
+    #[serde(default)]
+    pub vimsopaka: Vec<VimsopakaEntry>,
+    #[serde(default)]
+    pub bhava_bala: Vec<BhavaBalaEntry>,
+    #[serde(default)]
+    pub avasthas: Vec<PlanetAvasthaEntry>,
+    #[serde(default)]
+    pub panchadha_maitri: Vec<MaitriRow>,
+    #[serde(default)]
+    pub lal_kitab: LalKitabResult,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

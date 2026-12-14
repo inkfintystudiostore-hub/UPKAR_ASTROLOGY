@@ -42,6 +42,7 @@ import { StrengthsTab } from "./components/tabs/StrengthsTab";
 import { TransitsTab } from "./components/tabs/TransitsTab";
 import { KpTab } from "./components/tabs/KpTab";
 import { JaiminiTab } from "./components/tabs/JaiminiTab";
+import { LalKitabTab } from "./components/tabs/LalKitabTab";
 import { MatchingTab } from "./components/tabs/MatchingTab";
 import { PredictionsTab } from "./components/tabs/PredictionsTab";
 import { ReportsTab } from "./components/tabs/ReportsTab";
@@ -77,6 +78,7 @@ type TabKey =
   | "transits"
   | "kp"
   | "jaimini"
+  | "lalkitab"
   | "matching";
 
 const READER_TABS: TabKey[] = ["today", "predictions", "character", "basics", "matching"];
@@ -449,6 +451,9 @@ export const App: React.FC = () => {
             <button className={`nav-tab ${activeTab === "jaimini" ? "active" : ""}`} onClick={() => setActiveTab("jaimini")}>
               <Compass size={14} /> Jaimini &amp; Upagrahas
             </button>
+            <button className={`nav-tab ${activeTab === "lalkitab" ? "active" : ""}`} onClick={() => setActiveTab("lalkitab")}>
+              <FileText size={14} /> Lal Kitab &amp; Prashna
+            </button>
           </>
         )}
         <button className={`nav-tab ${activeTab === "matching" ? "active" : ""}`} onClick={() => setActiveTab("matching")}>
@@ -523,6 +528,7 @@ export const App: React.FC = () => {
               {activeTab === "transits" && <TransitsTab birth={birth} chartStyle={chartStyle} />}
               {activeTab === "kp" && <KpTab data={chartData} readerMode={readerMode} />}
               {activeTab === "jaimini" && <JaiminiTab data={chartData} />}
+              {activeTab === "lalkitab" && <LalKitabTab data={chartData} birth={birth} chartStyle={chartStyle} />}
               {activeTab === "matching" && (
                 <MatchingTab primaryBirth={birth} savedCharts={savedCharts} chartStyle={chartStyle} />
               )}

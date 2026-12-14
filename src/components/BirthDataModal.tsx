@@ -147,6 +147,8 @@ export const BirthDataModal: React.FC<Props> = ({
                 <option value="KP">Krishnamurti (KP)</option>
                 <option value="Yukteswar">Sri Yukteswar</option>
                 <option value="FaganBradley">Fagan / Bradley</option>
+                <option value="Aryabhata">Aryabhata (Aryabhatiya)</option>
+                <option value="SuryaSiddhanta">Surya Siddhanta</option>
               </select>
             </div>
           </div>

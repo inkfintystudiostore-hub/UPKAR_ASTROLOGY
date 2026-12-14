@@ -5,6 +5,7 @@ pub mod ephemeris;
 pub mod jaimini;
 pub mod jhd;
 pub mod kp;
+pub mod lalkitab;
 pub mod matching;
 pub mod models;
 pub mod predictions;
@@ -116,6 +117,19 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
         &shadbala,
         &jaimini,
     );
+    let bhava_chalit = ephemeris::compute_bhava_chalit(
+        &eph,
+        jd_ut,
+        birth.latitude,
+        birth.longitude,
+        &lagna,
+        &planets,
+    );
+    let vimsopaka = strengths::compute_vimsopaka(&planets);
+    let bhava_bala = strengths::compute_bhava_bala(&lagna, &planets, &shadbala, &bhava_chalit);
+    let avasthas = strengths::compute_avasthas(&planets);
+    let panchadha_maitri = strengths::compute_panchadha_maitri(&planets);
+    let lal_kitab = lalkitab::compute_lal_kitab(&planets, birth.year);
 
     Ok(ChartCalculationResponse {
         birth_data: birth.clone(),
@@ -133,6 +147,12 @@ pub fn calculate_chart(birth: &BirthData) -> Result<ChartCalculationResponse, St
         upagrahas,
         active_dasha_chain,
         character,
+        bhava_chalit,
+        vimsopaka,
+        bhava_bala,
+        avasthas,
+        panchadha_maitri,
+        lal_kitab,
     })
 }
 
@@ -196,11 +216,31 @@ mod tests {
         assert_eq!(res.planets[1].nakshatra_name, "Pushya");
         assert_eq!(res.ashtakavarga.sav_total, 337);
         assert_eq!(res.vargas.len(), 20);
-        assert_eq!(res.dashas.len(), 5);
+        assert_eq!(res.dashas.len(), 7);
         assert_eq!(res.shadbala.len(), 7);
         assert_eq!(res.kp.cusps.len(), 12);
         assert_eq!(res.jaimini.arudhas.len(), 12);
         assert_eq!(res.upagrahas.len(), 10);
+        assert_eq!(res.bhava_chalit.cusps.len(), 12);
+        assert_eq!(res.bhava_chalit.placements.len(), 9);
+        assert_eq!(res.vimsopaka.len(), 7);
+        assert_eq!(res.bhava_bala.len(), 12);
+        assert_eq!(res.avasthas.len(), 7);
+        assert_eq!(res.panchadha_maitri.len(), 7);
+        assert_eq!(res.lal_kitab.planets.len(), 9);
+        assert_eq!(res.lal_kitab.rinas.len(), 6);
+        // Prastarashtakavarga row sums must match BAV bindus for every planet & sign
+        for tbl in &res.ashtakavarga.bav {
+            for r in 0..12 {
+                let col_sum: u8 = (0..8).map(|k| tbl.prastara[k][r]).sum();
+                assert_eq!(col_sum, tbl.bindus[r]);
+            }
+        }
+        // Vimsopaka scores must stay within classical 0..=20 range
+        for v in &res.vimsopaka {
+            assert!(v.shadvarga >= 0.0 && v.shadvarga <= 20.0);
+            assert!(v.shodashavarga >= 0.0 && v.shodashavarga <= 20.0);
+        }
     }
 
     #[test]
