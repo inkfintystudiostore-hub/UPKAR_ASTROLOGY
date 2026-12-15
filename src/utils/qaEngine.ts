@@ -596,8 +596,8 @@ export function answerAstrologyQuestion(
   }).sort((a, b) => b.score - a.score);
 
   const best = scored[0];
-  const matchedDomains = new Set(scored.filter((s) => s.score >= 4).map((s) => s.intent.domain));
-  const isMultiStory = q.length > 140 || matchedDomains.size >= 2;
+  const matchedDomains = new Set(scored.filter((s) => s.score >= 2).map((s) => s.intent.domain));
+  const isMultiStory = q.length > 100 || matchedDomains.size >= 2;
   const consultUrl = buildConsultationWhatsAppUrl(chart.birth_data, chart, q || "Personal Kundli Question");
 
   // Graceful fallback when question is unrecognized
