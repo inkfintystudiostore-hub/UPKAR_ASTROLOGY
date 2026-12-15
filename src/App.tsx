@@ -40,6 +40,7 @@ import { CuriosityGate } from "./components/CuriosityGate";
 import { PaywallModal } from "./components/PaywallModal";
 import { PrintReportModal } from "./components/PrintReportModal";
 import { BasicsTab } from "./components/tabs/BasicsTab";
+import { AskQaTab } from "./components/tabs/AskQaTab";
 import { VargasTab } from "./components/tabs/VargasTab";
 import { DashasTab } from "./components/tabs/DashasTab";
 import { StrengthsTab } from "./components/tabs/StrengthsTab";
@@ -82,6 +83,7 @@ const DEFAULT_BIRTH: BirthData = {
 
 type TabKey =
   | "today"
+  | "qa"
   | "predictions"
   | "character"
   | "basics"
@@ -94,7 +96,7 @@ type TabKey =
   | "lalkitab"
   | "matching";
 
-const READER_TABS: TabKey[] = ["today", "predictions", "character", "basics"];
+const READER_TABS: TabKey[] = ["today", "qa", "predictions", "character", "basics"];
 
 function shiftBirthSeconds(b: BirthData, deltaSec: number): BirthData {
   const dt = new Date(Date.UTC(b.year, b.month - 1, b.day, b.hour, b.minute, b.second));
@@ -500,6 +502,9 @@ export const App: React.FC = () => {
         <button className={`nav-tab ${activeTab === "today" ? "active" : ""}`} onClick={() => setActiveTab("today")}>
           <Home size={14} /> {t.today}
         </button>
+        <button className={`nav-tab ${activeTab === "qa" ? "active" : ""}`} onClick={() => setActiveTab("qa")}>
+          <MessageCircle size={14} /> {lang === "hi" ? "प्रश्न-उत्तर" : lang === "bn" ? "প্রশ্ন-উত্তর" : "Ask Q&A"}
+        </button>
         <button className={`nav-tab ${activeTab === "predictions" ? "active" : ""}`} onClick={() => setActiveTab("predictions")}>
           <TrendingUp size={14} /> {t.life100}
         </button>
@@ -660,6 +665,17 @@ export const App: React.FC = () => {
                     </div>
                   )}
                 </>
+              )}
+              {activeTab === "qa" && (
+                <AskQaTab
+                  data={chartData}
+                  lang={lang}
+                  onNavigate={(tKey) => {
+                    if (!READER_TABS.includes(tKey)) setReaderMode("astrologer");
+                    setActiveTab(tKey);
+                  }}
+                  onOpenConsult={(feat) => setPaywallFeature(feat)}
+                />
               )}
               {activeTab === "predictions" && (
                 <CuriosityGate

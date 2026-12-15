@@ -25,7 +25,7 @@ import { GlossaryTerm } from "../GlossaryTerm";
 interface Props {
   data: ChartCalculationResponse;
   lang?: AppLang;
-  onNavigate: (tab: "predictions" | "character" | "basics" | "matching") => void;
+  onNavigate: (tab: "qa" | "predictions" | "character" | "basics" | "matching") => void;
 }
 
 function scoreColor(score: number): string {
@@ -400,6 +400,9 @@ export const TodayBriefTab: React.FC<Props> = ({ data, lang = "en", onNavigate }
               )}
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button className="btn btn-sm btn-primary" onClick={() => onNavigate("qa")}>
+                <MessageCircle size={13} /> {lang === "hi" ? "प्रश्न पूछें" : lang === "bn" ? "প্রশ্ন করুন" : "Ask Q&A"}
+              </button>
               <button className="btn btn-sm" onClick={() => onNavigate("predictions")}>
                 <TrendingUp size={13} /> 100-Year Chart
               </button>
