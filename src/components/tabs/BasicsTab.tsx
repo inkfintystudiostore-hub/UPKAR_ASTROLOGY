@@ -1,13 +1,22 @@
 import React, { useState } from "react";
+import { Compass, Grid, MessageCircle, Sparkles } from "lucide-react";
 import type { ChartCalculationResponse, ChartStyle, ReaderMode } from "../../types/jyotish";
+import type { AppLang } from "../../utils/i18n";
+import { CuriosityGate } from "../CuriosityGate";
 import { ChartView } from "../charts/ChartView";
 import { HousePlanetInspector } from "../charts/HousePlanetInspector";
 import { SudarshanaChakra } from "../charts/SudarshanaChakra";
+import { AskQaTab } from "./AskQaTab";
+import { ReportsTab } from "./ReportsTab";
 
 interface Props {
   data: ChartCalculationResponse;
   chartStyle: ChartStyle;
   readerMode: ReaderMode;
+  lang?: AppLang;
+  readerLocked?: boolean;
+  onNavigate?: (tab: "today" | "predictions" | "dashas" | "matching" | "kp" | "lalkitab" | "strengths" | "character" | "basics") => void;
+  onOpenPaywall?: (feature: string) => void;
 }
 
 function dignityBadgeClass(d: string): string {
@@ -18,12 +27,22 @@ function dignityBadgeClass(d: string): string {
   return "badge badge-neutral";
 }
 
-export const BasicsTab: React.FC<Props> = ({ data, chartStyle, readerMode }) => {
+export const BasicsTab: React.FC<Props> = ({
+  data,
+  chartStyle,
+  readerMode,
+  lang = "en",
+  readerLocked = false,
+  onNavigate,
+  onOpenPaywall,
+}) => {
+  const [kundaliSub, setKundaliSub] = useState<"charts" | "phaladesh" | "numerology" | "qa">("charts");
   const [secondVarga, setSecondVarga] = useState("D9");
   const [showSav, setShowSav] = useState(false);
   const [selectedHouse, setSelectedHouse] = useState<number>(1);
   const [selectedPlanetId, setSelectedPlanetId] = useState<string | null>(null);
 
+  const L = (en: string, hi: string, bn: string) => (lang === "hi" ? hi : lang === "bn" ? bn : en);
   const d1 = data.vargas[0];
   const d2Chart = data.vargas.find((v) => v.code === secondVarga) || data.vargas[8] || d1;
   const p = data.panchanga;
@@ -31,6 +50,54 @@ export const BasicsTab: React.FC<Props> = ({ data, chartStyle, readerMode }) => 
 
   return (
     <div>
+      <div className="subtabs">
+        <button className={`btn btn-sm ${kundaliSub === "charts" ? "btn-active" : ""}`} onClick={() => setKundaliSub("charts")}>
+          <Compass size={13} /> {L("Kundali & Planets", "कुंडली व ग्रह", "কুষ্ঠি ও গ্রহ")}
+        </button>
+        <button className={`btn btn-sm ${kundaliSub === "phaladesh" ? "btn-active" : ""}`} onClick={() => setKundaliSub("phaladesh")}>
+          <Grid size={13} /> {L("12-House Phaladesh", "12-भाव फलादेश", "১২-ভাব ফলাদেশ")}
+        </button>
+        <button className={`btn btn-sm ${kundaliSub === "numerology" ? "btn-active" : ""}`} onClick={() => setKundaliSub("numerology")}>
+          <Sparkles size={13} /> {L("Numerology & Lo Shu", "अंकज्योतिष व लो शू", "সংখ্যাতত্ত্ব ও লো শু")}
+        </button>
+        <button className={`btn btn-sm ${kundaliSub === "qa" ? "btn-active" : ""}`} onClick={() => setKundaliSub("qa")}>
+          <MessageCircle size={13} /> {L("Ask Q&A", "प्रश्न-उत्तर", "প্রশ্ন-উত্তর")}
+        </button>
+      </div>
+
+      {kundaliSub === "phaladesh" && (
+        <CuriosityGate
+          locked={readerLocked}
+          title="12-House Classical Phaladesh"
+          teaser={`Your personalized 12-House Phaladesh (EN/বাংলা/हिन्दी) for ${data.birth_data.name} is ready.`}
+          onOpenPaywall={(feat) => onOpenPaywall?.(feat)}
+        >
+          <ReportsTab data={data} lang={lang} initialSub="phaladesh" singleSection onNavigate={onNavigate} />
+        </CuriosityGate>
+      )}
+
+      {kundaliSub === "numerology" && (
+        <CuriosityGate
+          locked={readerLocked}
+          title="Vedic Numerology & Lo Shu Grid"
+          teaser={`Your Mulank, Bhagyank, Chaldean Name Number & Lo Shu Grid for ${data.birth_data.name} are ready.`}
+          onOpenPaywall={(feat) => onOpenPaywall?.(feat)}
+        >
+          <ReportsTab data={data} lang={lang} initialSub="numerology" singleSection onNavigate={onNavigate} />
+        </CuriosityGate>
+      )}
+
+      {kundaliSub === "qa" && (
+        <AskQaTab
+          data={data}
+          lang={lang}
+          onNavigate={(tKey) => onNavigate?.(tKey)}
+          onOpenConsult={(feat) => onOpenPaywall?.(feat)}
+        />
+      )}
+
+      {kundaliSub === "charts" && (
+      <>
       {/* Interactive House & Planet Reader (Click any House or Planet in D-1 below) */}
       <HousePlanetInspector
         data={data}
@@ -457,6 +524,8 @@ export const BasicsTab: React.FC<Props> = ({ data, chartStyle, readerMode }) => 
             </div>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

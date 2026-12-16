@@ -7,12 +7,14 @@ import {
   Download,
   Edit3,
   FileText,
+  Gem,
   Grid,
   Heart,
   Home,
   Layers,
   MessageCircle,
   Moon,
+  ShieldCheck,
   Sparkles,
   Star,
   Sun,
@@ -40,7 +42,7 @@ import { CuriosityGate } from "./components/CuriosityGate";
 import { PaywallModal } from "./components/PaywallModal";
 import { PrintReportModal } from "./components/PrintReportModal";
 import { BasicsTab } from "./components/tabs/BasicsTab";
-import { AskQaTab } from "./components/tabs/AskQaTab";
+import { CharacterTab } from "./components/tabs/CharacterTab";
 import { VargasTab } from "./components/tabs/VargasTab";
 import { DashasTab } from "./components/tabs/DashasTab";
 import { StrengthsTab } from "./components/tabs/StrengthsTab";
@@ -83,10 +85,12 @@ const DEFAULT_BIRTH: BirthData = {
 
 type TabKey =
   | "today"
-  | "qa"
-  | "predictions"
   | "character"
+  | "dosha"
+  | "blueprints"
+  | "remedies"
   | "basics"
+  | "predictions"
   | "vargas"
   | "dashas"
   | "strengths"
@@ -96,7 +100,15 @@ type TabKey =
   | "lalkitab"
   | "matching";
 
-const READER_TABS: TabKey[] = ["today", "qa", "predictions", "character", "basics"];
+const READER_TABS: TabKey[] = [
+  "today",
+  "character",
+  "dosha",
+  "blueprints",
+  "remedies",
+  "basics",
+  "predictions",
+];
 
 function shiftBirthSeconds(b: BirthData, deltaSec: number): BirthData {
   const dt = new Date(Date.UTC(b.year, b.month - 1, b.day, b.hour, b.minute, b.second));
@@ -123,9 +135,7 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>("today");
   const [chartStyle, setChartStyle] = useState<ChartStyle>("north");
   const [readerMode, setReaderMode] = useState<ReaderMode>("reader");
-  const [uiView, setUiView] = useState<UiView>(() =>
-    localStorage.getItem("upkar_ui_view") === "aryabhatt" ? "aryabhatt" : "upkar"
-  );
+  const [uiView, setUiView] = useState<UiView>("upkar");
   const [lang, setLang] = useState<AppLang>("en");
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const t = UI_STRINGS[lang];
@@ -209,6 +219,8 @@ export const App: React.FC = () => {
       saveDiskChart(clean).catch(() => {});
     }
     setShowBirthModal(false);
+    setReaderMode("reader");
+    setUiView("upkar");
     setActiveTab("today");
     setScreen("workspace");
   };
@@ -264,6 +276,9 @@ export const App: React.FC = () => {
       const text = await file.text();
       const parsed = await importJhdFile(text, file.name.replace(/\.jhd$/i, ""));
       setBirth(parsed);
+      setReaderMode("reader");
+      setUiView("upkar");
+      setActiveTab("today");
       setScreen("workspace");
     } catch (err) {
       setError(String(err));
@@ -276,8 +291,6 @@ export const App: React.FC = () => {
         initial={birth}
         savedCharts={savedCharts}
         theme={theme}
-        uiView={uiView}
-        onChangeUiView={setUiView}
         onToggleTheme={() => setTheme(theme === "light" ? "dark" : "light")}
         onSubmit={handleApplyBirth}
         onQuickPrashna={handlePrashnaNow}
@@ -311,18 +324,22 @@ export const App: React.FC = () => {
         </div>
 
         <div className="topbar-actions">
-          <div className="view-mode-pill" title="Switch Visual Interface: Upkar Modern vs Aryabhatt Classic">
+          <div className="view-mode-pill" title="Switch Plain-English Reader Mode vs Full Jyotish Pro Mode">
             <button
-              className={uiView === "upkar" ? "active" : ""}
-              onClick={() => setUiView("upkar")}
+              className={readerMode === "reader" ? "active" : ""}
+              onClick={() => {
+                setReaderMode("reader");
+                setUiView("upkar");
+                if (!READER_TABS.includes(activeTab)) setActiveTab("today");
+              }}
             >
-              {t.viewUpkar}
+              {t.reader}
             </button>
             <button
-              className={uiView === "aryabhatt" ? "active" : ""}
-              onClick={() => setUiView("aryabhatt")}
+              className={readerMode === "astrologer" ? "active" : ""}
+              onClick={() => setReaderMode("astrologer")}
             >
-              {t.viewAryabhatt}
+              {t.pro}
             </button>
           </div>
           <button
@@ -502,17 +519,23 @@ export const App: React.FC = () => {
         <button className={`nav-tab ${activeTab === "today" ? "active" : ""}`} onClick={() => setActiveTab("today")}>
           <Home size={14} /> {t.today}
         </button>
-        <button className={`nav-tab ${activeTab === "qa" ? "active" : ""}`} onClick={() => setActiveTab("qa")}>
-          <MessageCircle size={14} /> {lang === "hi" ? "प्रश्न-उत्तर" : lang === "bn" ? "প্রশ্ন-উত্তর" : "Ask Q&A"}
-        </button>
-        <button className={`nav-tab ${activeTab === "predictions" ? "active" : ""}`} onClick={() => setActiveTab("predictions")}>
-          <TrendingUp size={14} /> {t.life100}
-        </button>
         <button className={`nav-tab ${activeTab === "character" ? "active" : ""}`} onClick={() => setActiveTab("character")}>
-          <User size={14} /> {t.reports}
+          <User size={14} /> {lang === "hi" ? "व्यक्तित्व" : lang === "bn" ? "ব্যক্তিত্ব" : "Personality Profile"}
+        </button>
+        <button className={`nav-tab ${activeTab === "dosha" ? "active" : ""}`} onClick={() => setActiveTab("dosha")}>
+          <ShieldCheck size={14} /> {lang === "hi" ? "दोष" : lang === "bn" ? "দোষ" : "Dosha"}
+        </button>
+        <button className={`nav-tab ${activeTab === "blueprints" ? "active" : ""}`} onClick={() => setActiveTab("blueprints")}>
+          <Sparkles size={14} /> {lang === "hi" ? "करियर · विवाह · धन" : lang === "bn" ? "কর্ম · বিবাহ · ধন" : "Career · Marriage · Wealth"}
+        </button>
+        <button className={`nav-tab ${activeTab === "remedies" ? "active" : ""}`} onClick={() => setActiveTab("remedies")}>
+          <Gem size={14} /> {lang === "hi" ? "रत्न व उपाय" : lang === "bn" ? "রত্ন ও প্রতিকার" : "Gemstones & Remedies"}
         </button>
         <button className={`nav-tab ${activeTab === "basics" ? "active" : ""}`} onClick={() => setActiveTab("basics")}>
           <Compass size={14} /> {t.kundli}
+        </button>
+        <button className={`nav-tab ${activeTab === "predictions" ? "active" : ""}`} onClick={() => setActiveTab("predictions")}>
+          <TrendingUp size={14} /> {t.life100}
         </button>
         {readerMode === "astrologer" && (
           <>
@@ -545,20 +568,22 @@ export const App: React.FC = () => {
 
         <div className="nav-spacer" />
 
-        <div className="style-switcher" title="Switch Plain-English Reader Mode (4 tabs) vs Full Jyotish Pro Mode (12 tabs)" style={{ marginRight: 6 }}>
-          <button
-            className={readerMode === "reader" ? "active" : ""}
-            onClick={() => {
-              setReaderMode("reader");
-              if (!READER_TABS.includes(activeTab)) setActiveTab("today");
-            }}
-          >
-            {t.reader}
-          </button>
-          <button className={readerMode === "astrologer" ? "active" : ""} onClick={() => setReaderMode("astrologer")}>
-            {t.pro}
-          </button>
-        </div>
+        {readerMode === "astrologer" && (
+          <div className="style-switcher" title="Switch Visual Interface: Upkar Modern vs Aryabhatt Classic" style={{ marginRight: 6 }}>
+            <button
+              className={uiView === "upkar" ? "active" : ""}
+              onClick={() => setUiView("upkar")}
+            >
+              {t.viewUpkar}
+            </button>
+            <button
+              className={(uiView as UiView) === "aryabhatt" ? "active" : ""}
+              onClick={() => setUiView("aryabhatt")}
+            >
+              {t.viewAryabhatt}
+            </button>
+          </div>
+        )}
 
         <div className="style-switcher" title="Switch Chart Style (Vedic & Western)">
           <button className={chartStyle === "north" ? "active" : ""} onClick={() => setChartStyle("north")}>
@@ -613,8 +638,9 @@ export const App: React.FC = () => {
                     data={chartData}
                     lang={lang}
                     onNavigate={(tKey) => {
-                      if (!READER_TABS.includes(tKey)) setReaderMode("astrologer");
-                      setActiveTab(tKey);
+                      const mapped: TabKey = tKey === "qa" ? "basics" : tKey;
+                      if (!READER_TABS.includes(mapped)) setReaderMode("astrologer");
+                      setActiveTab(mapped);
                     }}
                   />
                   {readerLocked && (
@@ -666,15 +692,85 @@ export const App: React.FC = () => {
                   )}
                 </>
               )}
-              {activeTab === "qa" && (
-                <AskQaTab
+              {activeTab === "character" && (
+                <CuriosityGate
+                  locked={readerLocked}
+                  title="8-Factor Vedic Personality Profile"
+                  teaser={`Your complete 8-factor Vedic Character & Personality Profile for ${birth.name} is ready.`}
+                  onOpenPaywall={(feat) => setPaywallFeature(feat)}
+                >
+                  <CharacterTab data={chartData} lang={lang} />
+                </CuriosityGate>
+              )}
+              {activeTab === "dosha" && (
+                <CuriosityGate
+                  locked={readerLocked}
+                  title="Classical Dosha Scanner & Parihara Check"
+                  teaser={`Your Manglik, Kaal Sarp, Pitra, Kemadruma & Grahan Dosha scan for ${birth.name} is ready.`}
+                  onOpenPaywall={(feat) => setPaywallFeature(feat)}
+                >
+                  <ReportsTab
+                    data={chartData}
+                    lang={lang}
+                    initialSub="doshas"
+                    singleSection
+                    onNavigate={(tKey) => {
+                      if (!READER_TABS.includes(tKey)) setReaderMode("astrologer");
+                      setActiveTab(tKey);
+                    }}
+                  />
+                </CuriosityGate>
+              )}
+              {activeTab === "blueprints" && (
+                <CuriosityGate
+                  locked={readerLocked}
+                  title="Career · Marriage · Wealth Blueprints"
+                  teaser={`Your personalized Career, Marriage & Wealth Life Blueprints for ${birth.name} are ready.`}
+                  onOpenPaywall={(feat) => setPaywallFeature(feat)}
+                >
+                  <ReportsTab
+                    data={chartData}
+                    lang={lang}
+                    initialSub="blueprints"
+                    singleSection
+                    onNavigate={(tKey) => {
+                      if (!READER_TABS.includes(tKey)) setReaderMode("astrologer");
+                      setActiveTab(tKey);
+                    }}
+                  />
+                </CuriosityGate>
+              )}
+              {activeTab === "remedies" && (
+                <CuriosityGate
+                  locked={readerLocked}
+                  title="Gemstones (Ratna) & Classical Remedies"
+                  teaser={`Your safe Gemstone recommendations, Ishta Devata & Vedic Upayas for ${birth.name} are ready.`}
+                  onOpenPaywall={(feat) => setPaywallFeature(feat)}
+                >
+                  <ReportsTab
+                    data={chartData}
+                    lang={lang}
+                    initialSub="remedies"
+                    singleSection
+                    onNavigate={(tKey) => {
+                      if (!READER_TABS.includes(tKey)) setReaderMode("astrologer");
+                      setActiveTab(tKey);
+                    }}
+                  />
+                </CuriosityGate>
+              )}
+              {activeTab === "basics" && (
+                <BasicsTab
                   data={chartData}
+                  chartStyle={chartStyle}
+                  readerMode={readerMode}
                   lang={lang}
+                  readerLocked={readerLocked}
                   onNavigate={(tKey) => {
                     if (!READER_TABS.includes(tKey)) setReaderMode("astrologer");
                     setActiveTab(tKey);
                   }}
-                  onOpenConsult={(feat) => setPaywallFeature(feat)}
+                  onOpenPaywall={(feat) => setPaywallFeature(feat)}
                 />
               )}
               {activeTab === "predictions" && (
@@ -691,24 +787,6 @@ export const App: React.FC = () => {
                   />
                 </CuriosityGate>
               )}
-              {activeTab === "character" && (
-                <CuriosityGate
-                  locked={readerLocked}
-                  title="Career · Marriage · Wealth Blueprints, 12-House Phaladesh & Numerology"
-                  teaser={`Your personalized Life Blueprints, 12-House Phaladesh (EN/বাংলা/हिन्दी), Lo Shu Numerology, Dosha Scanner & Gemstone Remedies for ${birth.name} are ready.`}
-                  onOpenPaywall={(feat) => setPaywallFeature(feat)}
-                >
-                  <ReportsTab
-                    data={chartData}
-                    lang={lang}
-                    onNavigate={(tKey) => {
-                      if (!READER_TABS.includes(tKey)) setReaderMode("astrologer");
-                      setActiveTab(tKey);
-                    }}
-                  />
-                </CuriosityGate>
-              )}
-              {activeTab === "basics" && <BasicsTab data={chartData} chartStyle={chartStyle} readerMode={readerMode} />}
               {activeTab === "vargas" && <VargasTab data={chartData} chartStyle={chartStyle} />}
               {activeTab === "dashas" && <DashasTab data={chartData} />}
               {activeTab === "strengths" && <StrengthsTab data={chartData} chartStyle={chartStyle} />}
@@ -731,17 +809,17 @@ export const App: React.FC = () => {
           <Home size={18} />
           <span>{t.today}</span>
         </button>
-        <button className={activeTab === "predictions" ? "active" : ""} onClick={() => setActiveTab("predictions")}>
-          <TrendingUp size={18} />
-          <span>{t.life100}</span>
-        </button>
         <button className={activeTab === "character" ? "active" : ""} onClick={() => setActiveTab("character")}>
           <User size={18} />
-          <span>{t.reports}</span>
+          <span>{lang === "hi" ? "व्यक्तित्व" : lang === "bn" ? "ব্যক্তিত্ব" : "Personality"}</span>
         </button>
         <button className={activeTab === "basics" ? "active" : ""} onClick={() => setActiveTab("basics")}>
           <Compass size={18} />
           <span>{t.kundli}</span>
+        </button>
+        <button className={activeTab === "predictions" ? "active" : ""} onClick={() => setActiveTab("predictions")}>
+          <TrendingUp size={18} />
+          <span>{t.life100}</span>
         </button>
         <button
           className={showMobileProSheet || !READER_TABS.includes(activeTab) ? "active" : ""}

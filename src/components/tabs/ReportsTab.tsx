@@ -9,9 +9,13 @@ import { buildConsultationWhatsAppUrl } from "../../utils/whatsapp";
 import { PlanetHouseDrawer, type ReadingDrawerTarget } from "../PlanetHouseDrawer";
 import { CharacterTab } from "./CharacterTab";
 
+export type ReportsSection = "blueprints" | "phaladesh" | "numerology" | "doshas" | "remedies" | "character";
+
 interface Props {
   data: ChartCalculationResponse;
   lang?: AppLang;
+  initialSub?: ReportsSection;
+  singleSection?: boolean;
   onNavigate?: (tab: "dashas" | "predictions") => void;
 }
 
@@ -28,8 +32,15 @@ function scoreColor(score: number): string {
   return "var(--warning)";
 }
 
-export const ReportsTab: React.FC<Props> = ({ data, lang = "en", onNavigate }) => {
-  const [sub, setSub] = useState<"blueprints" | "phaladesh" | "numerology" | "doshas" | "remedies" | "character">("blueprints");
+export const ReportsTab: React.FC<Props> = ({
+  data,
+  lang = "en",
+  initialSub = "blueprints",
+  singleSection = false,
+  onNavigate,
+}) => {
+  const [sub, setSub] = useState<ReportsSection>(initialSub);
+  const activeSub = singleSection ? initialSub : sub;
   const [drawerTarget, setDrawerTarget] = useState<ReadingDrawerTarget | null>(null);
   const L = (en: string, hi: string, bn: string) => (lang === "hi" ? hi : lang === "bn" ? bn : en);
 
@@ -53,29 +64,31 @@ export const ReportsTab: React.FC<Props> = ({ data, lang = "en", onNavigate }) =
 
   return (
     <div>
+      {!singleSection && (
       <div className="subtabs">
-        <button className={`btn btn-sm ${sub === "blueprints" ? "btn-active" : ""}`} onClick={() => setSub("blueprints")}>
+        <button className={`btn btn-sm ${activeSub === "blueprints" ? "btn-active" : ""}`} onClick={() => setSub("blueprints")}>
           <Sparkles size={13} /> {L("Career · Marriage · Wealth", "करियर · विवाह · धन", "কর্ম · বিবাহ · ধন")}
         </button>
-        <button className={`btn btn-sm ${sub === "phaladesh" ? "btn-active" : ""}`} onClick={() => setSub("phaladesh")}>
+        <button className={`btn btn-sm ${activeSub === "phaladesh" ? "btn-active" : ""}`} onClick={() => setSub("phaladesh")}>
           <Grid size={13} /> {L("12-House Phaladesh", "12-भाव फलादेश", "১২-ভাব ফলাদেশ")}
         </button>
-        <button className={`btn btn-sm ${sub === "numerology" ? "btn-active" : ""}`} onClick={() => setSub("numerology")}>
+        <button className={`btn btn-sm ${activeSub === "numerology" ? "btn-active" : ""}`} onClick={() => setSub("numerology")}>
           <Sparkles size={13} /> {L("Numerology & Lo Shu", "अंकज्योतिष व लो शू", "সংখ্যাতত্ত্ব ও লো শু")}
         </button>
-        <button className={`btn btn-sm ${sub === "doshas" ? "btn-active" : ""}`} onClick={() => setSub("doshas")}>
+        <button className={`btn btn-sm ${activeSub === "doshas" ? "btn-active" : ""}`} onClick={() => setSub("doshas")}>
           <ShieldCheck size={13} /> {L("Dosha Scanner", "दोष जांच", "দোষ পরীক্ষা")} {activeDoshaCount > 0 ? `(${activeDoshaCount})` : L("(Clear)", "(शुभ)", "(মুক্ত)")}
         </button>
-        <button className={`btn btn-sm ${sub === "remedies" ? "btn-active" : ""}`} onClick={() => setSub("remedies")}>
+        <button className={`btn btn-sm ${activeSub === "remedies" ? "btn-active" : ""}`} onClick={() => setSub("remedies")}>
           <Gem size={13} /> {L("Gemstones & Remedies", "रत्न व उपाय", "রত্ন ও প্রতিকার")}
         </button>
-        <button className={`btn btn-sm ${sub === "character" ? "btn-active" : ""}`} onClick={() => setSub("character")}>
+        <button className={`btn btn-sm ${activeSub === "character" ? "btn-active" : ""}`} onClick={() => setSub("character")}>
           <User size={13} /> {L("Personality Profile", "व्यक्तित्व", "ব্যক্তিত্ব")}
         </button>
       </div>
+      )}
 
       {/* 1. LIFE BLUEPRINTS */}
-      {sub === "blueprints" && (
+      {activeSub === "blueprints" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {data.bhava_bala && data.bhava_bala.length > 0 && (
             <div className="card" style={{ borderLeft: "4px solid var(--accent-2)" }}>
@@ -175,7 +188,7 @@ export const ReportsTab: React.FC<Props> = ({ data, lang = "en", onNavigate }) =
       )}
 
       {/* 1B. 12-HOUSE PHALADESH (EN / BN / HI) */}
-      {sub === "phaladesh" && (
+      {activeSub === "phaladesh" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div className="card" style={{ borderLeft: "4px solid var(--accent)" }}>
             <div className="card-header">
@@ -234,7 +247,7 @@ export const ReportsTab: React.FC<Props> = ({ data, lang = "en", onNavigate }) =
       )}
 
       {/* 1C. VEDIC NUMEROLOGY & LO SHU GRID */}
-      {sub === "numerology" && (
+      {activeSub === "numerology" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div className="grid-3">
             <div className="card">
@@ -337,7 +350,7 @@ export const ReportsTab: React.FC<Props> = ({ data, lang = "en", onNavigate }) =
       )}
 
       {/* 2. DOSHA SCANNER */}
-      {sub === "doshas" && (
+      {activeSub === "doshas" && (
         <div className="card">
           <div className="card-header" style={{ flexWrap: "wrap", gap: 8 }}>
             <span>Classical Dosha Scanner &amp; Parihara (Cancellation) Check — {data.birth_data.name}</span>
@@ -404,7 +417,7 @@ export const ReportsTab: React.FC<Props> = ({ data, lang = "en", onNavigate }) =
       )}
 
       {/* 3. GEMSTONES & REMEDIES */}
-      {sub === "remedies" && (
+      {activeSub === "remedies" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div className="card" style={{ borderLeft: "4px solid var(--accent)" }}>
             <div className="card-header">
@@ -526,7 +539,7 @@ export const ReportsTab: React.FC<Props> = ({ data, lang = "en", onNavigate }) =
       )}
 
       {/* 4. PERSONALITY PROFILE */}
-      {sub === "character" && <CharacterTab data={data} lang={lang} />}
+      {activeSub === "character" && <CharacterTab data={data} lang={lang} />}
 
       <PlanetHouseDrawer data={data} target={drawerTarget} lang={lang} onClose={() => setDrawerTarget(null)} />
     </div>
